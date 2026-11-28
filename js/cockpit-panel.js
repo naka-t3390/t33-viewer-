@@ -1,8 +1,7 @@
 // 端末(KYV46)の縦型記録画面を再現するパネル。
 //
-// 並びは端末の `RecordingDashboardPortrait` に合わせてある:
-//   上帯 → 速度(全幅・主役) → 電池 → 前後モーター(横並び) → 下段[左カード | e-4ORCE 俯瞰図]
-// 左カードはシフト・READY・e-Pedal → 温度/負荷の 2×2 → 前後配分。
+// 上から: 上帯 → 速度(右にドライブモードと e-Pedal) → 電池 → 前後モーター
+//        → 温度/負荷と前後配分 → 車体のエネルギーの流れ → e-4ORCE 俯瞰図
 //
 // **配色は端末と同じ暗色で固定**し、ビューアのテーマには追従させない(端末画面の再現なので、
 // 明るいテーマの中でも「端末の画面」として読めるほうがよい。2026-11-28 の所有者指定)。
@@ -11,6 +10,7 @@
 
 import { cockpitModelOf } from "./cockpit-model.js";
 import { e4orceStateOf, drawTopView, CenterOfGravityTrail } from "./e4orce-topview.js";
+import { energyFlowStateOf, drawEnergyFlow } from "./energy-flow.js";
 
 /** 速度バーの上限(km/h)。端末の MetricRanges.SPEED_MAX_KMH と同じ。 */
 const SPEED_MAX_KMH = 180;
@@ -28,8 +28,14 @@ const HTML = `
     <span class="cp-label cp-green">VEHICLE SPEED</span>
     <span class="cp-label cp-amber" data-cp="peak">PEAK -- km/h</span>
   </div>
-  <div class="cp-row cp-baseline">
-    <span class="cp-speed" data-cp="speed">0</span><span class="cp-unit-lg">km/h</span>
+  <div class="cp-speed-row">
+    <div class="cp-speed-main">
+      <span class="cp-speed" data-cp="speed">0</span><span class="cp-unit-lg">km/h</span>
+    </div>
+    <div class="cp-modes">
+      <div class="cp-shift" data-cp="shift">-</div>
+      <div class="cp-lamp" data-cp="epedal">e-Pedal</div>
+    </div>
   </div>
   <div class="cp-bar"><i data-cp="speedbar"></i></div>
 </div>
@@ -67,28 +73,25 @@ const HTML = `
   </div>
 </div>
 
-<div class="cp-bottom">
-  <div class="cp-card cp-left">
-    <div class="cp-shift-row">
-      <div class="cp-shift" data-cp="shift">-</div>
-      <div class="cp-lamps">
-        <div class="cp-lamp" data-cp="ready">READY</div>
-        <div class="cp-lamp" data-cp="epedal">e-Pedal</div>
-      </div>
-    </div>
-    <div class="cp-chips">
-      <div class="cp-chip"><span class="cp-k">水温</span><span class="cp-chip-v" data-cp="coolant">--</span></div>
-      <div class="cp-chip"><span class="cp-k">油温</span><span class="cp-chip-v" data-cp="oil">--</span></div>
-      <div class="cp-chip"><span class="cp-k">吸気</span><span class="cp-chip-v" data-cp="intake">--</span></div>
-      <div class="cp-chip"><span class="cp-k">負荷</span><span class="cp-chip-v" data-cp="load">--</span></div>
-    </div>
-    <div class="cp-split-bar"><i data-cp="splitbar"></i></div>
-    <div class="cp-split" data-cp="split">前 0% : 後 0%</div>
+<div class="cp-card cp-left">
+  <div class="cp-chips">
+    <div class="cp-chip"><span class="cp-k">水温</span><span class="cp-chip-v" data-cp="coolant">--</span></div>
+    <div class="cp-chip"><span class="cp-k">油温</span><span class="cp-chip-v" data-cp="oil">--</span></div>
+    <div class="cp-chip"><span class="cp-k">吸気</span><span class="cp-chip-v" data-cp="intake">--</span></div>
+    <div class="cp-chip"><span class="cp-k">負荷</span><span class="cp-chip-v" data-cp="load">--</span></div>
   </div>
-  <div class="cp-card cp-topview">
-    <canvas data-cp="canvas"></canvas>
-    <span class="cp-waiting" data-cp="waiting">e-4ORCE<br>データ待ち</span>
-  </div>
+  <div class="cp-split-bar"><i data-cp="splitbar"></i></div>
+  <div class="cp-split" data-cp="split">前 0% : 後 0%</div>
+</div>
+
+<div class="cp-chassis">
+  <img src="img/t33_chassis_cutaway.webp" alt="T33 のカットアウェイ図" data-cp="chassis">
+  <canvas data-cp="flow"></canvas>
+</div>
+
+<div class="cp-card cp-topview">
+  <canvas data-cp="canvas"></canvas>
+  <span class="cp-waiting" data-cp="waiting">e-4ORCE<br>データ待ち</span>
 </div>
 `;
 
@@ -115,6 +118,8 @@ export function createCockpitPanel(root) {
 
   const canvas = el.canvas;
   const ctx = canvas.getContext("2d");
+  const flowCanvas = el.flow;
+  const flowCtx = flowCanvas.getContext("2d");
   const trail = new CenterOfGravityTrail();
   // 文字を毎フレーム書き換えると無駄な再レイアウトが起きるので、変化したときだけ書く。
   const lastText = new Map();
@@ -132,19 +137,34 @@ export function createCockpitPanel(root) {
     node.classList.toggle("cp-unverified", !v.verified);
   }
 
+  /**
+   * CSS の表示サイズに合わせて canvas の実ピクセルを取り直す。
+   *
+   * **幅だけを見て判断しない。** 幅が合っていても高さがずれていると、縦に
+   * 引き伸ばされた絵になる(2026-11-29 に車体図が縦につぶれて出た)。
+   */
+  function fitCanvas(target, context) {
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.round(target.clientWidth * dpr);
+    const h = Math.round(target.clientHeight * dpr);
+    if (w === 0 || h === 0) return false;
+    if (target.width === w && target.height === h) return true;
+    target.width = w;
+    target.height = h;
+    context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return true;
+  }
+
   function resize() {
     // 文字は枠の**幅**に追従させる(縦に合わせると細長い枠で巨大になる)。
     // 端末の 720px 幅に対する比で組んであるので、幅の 4.2% を 1em にすると近い見え方になる。
     const panelW = root.clientWidth;
     if (panelW > 0) root.style.fontSize = `${Math.max(9, Math.min(17, panelW * 0.042))}px`;
-    const dpr = window.devicePixelRatio || 1;
-    const w = canvas.clientWidth;
-    const h = canvas.clientHeight;
-    if (w === 0 || h === 0) return;
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    fitCanvas(canvas, ctx);
+    fitCanvas(flowCanvas, flowCtx);
   }
+  // 画像が届いてから車体図の高さが決まるので、そこで取り直す。
+  el.chassis.addEventListener("load", resize);
 
   /** セッションを切り替えたら PEAK と残像を捨てる。 */
   function reset() {
@@ -163,6 +183,10 @@ export function createCockpitPanel(root) {
     setValue(el.speed, m.speed);
     el.speedbar.style.width = `${Math.min(100, (m.speedKmh / SPEED_MAX_KMH) * 100)}%`;
     el.speedbar.classList.toggle("cp-unverified-bar", !m.speed.verified);
+
+    setValue(el.shift, m.shift);
+    el.shift.classList.toggle("cp-reverse", m.shift.text === "R");
+    el.epedal.classList.toggle("cp-epedal-on", m.ePedal);
 
     setValue(el.volt, m.battery.volt);
     setValue(el.amp, m.battery.amp);
@@ -183,11 +207,6 @@ export function createCockpitPanel(root) {
     el["front-tq"].classList.toggle("cp-saturated", m.front.saturated);
     el["rear-tq"].classList.toggle("cp-saturated", m.rear.saturated);
 
-    setValue(el.shift, m.shift);
-    el.shift.classList.toggle("cp-reverse", m.shift.text === "R");
-    el.ready.classList.toggle("cp-ready-on", m.ready);
-    el.epedal.classList.toggle("cp-epedal-on", m.ePedal);
-
     setValue(el.coolant, m.coolant);
     setValue(el.oil, m.oil);
     setValue(el.intake, m.intake);
@@ -199,11 +218,16 @@ export function createCockpitPanel(root) {
     // 後ろ側の紫が全部見えて「後 100%」に読めてしまう。
     el.splitbar.parentElement.classList.toggle("cp-unverified-bar", !m.axleSplit.verified);
 
+    // 枠が変わった(文字サイズやウィンドウの変化)なら描く前に取り直す。
+    // fitCanvas は寸法が合っていれば何もしないので、毎フレーム呼んでよい。
+    fitCanvas(canvas, ctx);
+    // 車体のエネルギーの流れ(画像の上に重ねる)
+    if (fitCanvas(flowCanvas, flowCtx)) {
+      drawEnergyFlow(flowCtx, flowCanvas.clientWidth, energyFlowStateOf(sample), tSec * 1000);
+    }
+
     const state = e4orceStateOf(sample);
     el.waiting.classList.toggle("cp-on", state === null);
-    // 枠が変わった(文字サイズやウィンドウの変化)なら描く前に作り直す。
-    const dpr = window.devicePixelRatio || 1;
-    if (canvas.width !== Math.round(canvas.clientWidth * dpr)) resize();
     drawTopView(ctx, canvas.clientWidth, canvas.clientHeight, state, tSec * 1000, trail);
   }
 

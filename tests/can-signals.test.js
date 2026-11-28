@@ -342,3 +342,21 @@ test("時刻が数値でない行は捨てる(先頭が壊れた gzip の残骸�
   assert.equal(grid.rows, 1);
   assert.equal(sampleCockpitAt(grid, 0).frontTorqueNm, 66);
 });
+
+test("ブレーキ踏力は既存バス 224(DLC=7)からだけ読む。EV バスの 224(DLC=1)は別物", () => {
+  const grid = gridOf([
+    line1D4(START, "2100", "44"),
+    raw(START, "224", "2A000000000000", 7), // 既存バス: b0 = 0x2A = 42
+    raw(START + 1000, "224", "00", 1), // EV バス: DLC=1 の別物。これで 0 にしない
+    line1D4(START + 1000, "2100", "44"),
+  ]);
+  assert.equal(sampleCockpitAt(grid, 0).brakeRaw, 42);
+  assert.equal(sampleCockpitAt(grid, 1.0).brakeRaw, 42, "DLC=1 の 224 では上書きされない");
+});
+
+test("ブレーキを踏んでいなければ 0 が入る(未取得の NaN と区別する)", () => {
+  const grid = gridOf([line1D4(START, "2100", "44"), raw(START, "224", "00000000000000", 7)]);
+  assert.equal(sampleCockpitAt(grid, 0).brakeRaw, 0);
+  const noBrake = gridOf([line1D4(START, "2100", "44")]);
+  assert.ok(Number.isNaN(sampleCockpitAt(noBrake, 0).brakeRaw), "来ていなければ NaN");
+});

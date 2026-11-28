@@ -77,8 +77,9 @@ export const COCKPIT_COLS = {
   wheelFR: 19,
   wheelRL: 20,
   wheelRR: 21,
+  brakeRaw: 22,
 };
-export const COCKPIT_COL_COUNT = 22;
+export const COCKPIT_COL_COUNT = 23;
 
 /**
  * グリッドが持てる行数の上限(6 時間ぶん)。
@@ -159,6 +160,7 @@ const K_0AB = idKey("0AB"); // 既存バス ヨーレート b6-7
 const K_141 = idKey("141"); // 既存バス 舵角 b2-3
 const K_0B4 = idKey("0B4"); // 既存バス 前後G b2-3
 const K_47A = idKey("47A"); // 既存バス e-Pedal b1 bit3
+const K_224 = idKey("224"); // 既存バス ブレーキ踏力 b0(**DLC=7 のときだけ**)
 const K_1D4 = idKey("1D4"); // EV バス 前トルク b2-3 / シフト・READY b5
 const K_1BC = idKey("1BC"); // EV バス 後トルク b2-3
 const K_1DA = idKey("1DA"); // EV バス 前モータ回転 b4-5
@@ -304,6 +306,7 @@ export function sampleCockpitAt(grid, t) {
     steeringDeg: at(C.steeringDeg),
     accelGRaw: at(C.accelGRaw),
     wheelKmh: [at(C.wheelFL), at(C.wheelFR), at(C.wheelRL), at(C.wheelRR)],
+    brakeRaw: at(C.brakeRaw),
   };
 }
 
@@ -446,6 +449,13 @@ export function createCanSignalParser(startMs) {
         if (rl >= 0) grid.set(row, C.wheelRL, wheelSpeedKmh(rl));
         const rr = u16(0);
         if (rr >= 0) grid.set(row, C.wheelRR, wheelSpeedKmh(rr));
+        return;
+      }
+      case K_224: {
+        // EV バスにも `224` があるが DLC=1 で中身が別物。**7 バイトのときだけ**読む。
+        if (bytes !== 7) return;
+        const v = u8(0);
+        if (v >= 0) grid.set(row, C.brakeRaw, v);
         return;
       }
       case K_0AB: {
