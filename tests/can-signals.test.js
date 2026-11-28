@@ -301,3 +301,44 @@ test("時刻合わせ: 600 秒から R + 前回転が負になるログを、そ
   // 590 と 600 の間は CAN が無い(保持の上限を越える空白)
   assert.equal(sampleCockpitAt(grid, 595), null);
 });
+
+// ---- 壊れた timestamp_ms への防御 ----
+//
+// 行番号は timestamp_ms から決まるので、**壊れた 1 行でグリッドの大きさが決まる**。
+// 桁の飛んだ時刻が 1 行あるだけで数 GB を確保しようとし、タブごと落ちていた。
+import { MAX_COCKPIT_ROWS } from "../js/can-signals.js";
+
+test("桁の飛んだ timestamp_ms の行は捨てる(グリッドを膨らませない)", () => {
+  const grid = gridOf([
+    line1D4(START, "2100", "44"),
+    // 2 兆ミリ秒(約 63 年)先。これを受け入れると 11 億行ぶん確保しようとする
+    line1D4(START + 2_000_000_000_000, "0500", "42"),
+    line1D4(START + 1000, "0500", "42"),
+  ]);
+  assert.ok(grid.rows <= 21, `壊れた行で伸びている: rows=${grid.rows}`);
+  assert.equal(sampleCockpitAt(grid, 0).frontTorqueNm, 66);
+  assert.equal(sampleCockpitAt(grid, 1.0).shift, 1); // 正常な行は読める
+});
+
+test("異常に古い timestamp_ms の行も捨てる", () => {
+  const grid = gridOf([
+    line1D4(START, "2100", "44"),
+    line1D4(START - 2_000_000_000_000, "0500", "42"),
+  ]);
+  assert.ok(grid.rows <= 2, `rows=${grid.rows}`);
+  assert.equal(sampleCockpitAt(grid, 0).frontTorqueNm, 66);
+});
+
+test("上限(6 時間)のすぐ内側は従来どおり読める", () => {
+  const justInside = (MAX_COCKPIT_ROWS - 10) * 50; // 行 → ミリ秒
+  const grid = gridOf([line1D4(START, "2100", "44"), line1D4(START + justInside, "0500", "42")]);
+  assert.equal(sampleCockpitAt(grid, justInside / 1000).shift, 1);
+});
+
+test("時刻が数値でない行は捨てる(先頭が壊れた gzip の残骸など)", () => {
+  const p = createCanSignalParser(START);
+  p.feed(`NaN,1D4,0,8,0000210000440000\n` + line1D4(START, "2100", "44") + "\n");
+  const grid = p.finish().cockpit;
+  assert.equal(grid.rows, 1);
+  assert.equal(sampleCockpitAt(grid, 0).frontTorqueNm, 66);
+});

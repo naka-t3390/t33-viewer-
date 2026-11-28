@@ -81,6 +81,17 @@ export const COCKPIT_COLS = {
 export const COCKPIT_COL_COUNT = 22;
 
 /**
+ * グリッドが持てる行数の上限(6 時間ぶん)。
+ *
+ * 行番号は CAN ログの `timestamp_ms` から決まるので、**壊れた 1 行で決まってしまう**。
+ * 桁の飛んだ時刻(文字化け・途中で切れた gzip の残骸)が 1 行あるだけで、
+ * `ensure()` が倍々に伸ばして数 GB を確保しようとし、タブごと落ちる。
+ * 実際の走行は長くても 1 時間ほどなので、ここを超える行は**その行だけ捨てる**
+ * (読めない 1 行のために走行全体を落とさない)。
+ */
+export const MAX_COCKPIT_ROWS = 6 * 3600 * COCKPIT_HZ;
+
+/**
  * 16bit 値の上位 12bit を符号付き整数へ直し、Nm(×0.125)へ換算する。
  * (既存の呼び出し元のために残す。実体は cockpit-model.js の motorTorqueNm)
  * @param {number} u16
@@ -174,9 +185,15 @@ class CockpitGridBuilder {
     this.firstRow = -1;
   }
 
-  /** t(秒)の行番号。記録開始前(負)は 0 行目に寄せる。 */
+  /**
+   * t(秒)の行番号。記録開始前(負)は 0 行目に寄せる。
+   *
+   * 時刻が壊れていて [MAX_COCKPIT_ROWS] の外へ出る行は **-1** を返して捨てる。
+   */
   rowOf(t) {
+    if (!Number.isFinite(t)) return -1;
     const row = Math.floor(t * COCKPIT_HZ);
+    if (row > MAX_COCKPIT_ROWS || row < -MAX_COCKPIT_ROWS) return -1;
     return row < 0 ? 0 : row;
   }
 
@@ -184,6 +201,8 @@ class CockpitGridBuilder {
     if (row < this.capacity) return;
     let cap = this.capacity;
     while (cap <= row) cap *= 2;
+    // rowOf が弾いているので普通は効かないが、確保の上限はここでも閉じておく。
+    if (cap > MAX_COCKPIT_ROWS + 1) cap = MAX_COCKPIT_ROWS + 1;
     const next = new Float32Array(cap * COCKPIT_COL_COUNT).fill(NaN);
     next.set(this.data);
     this.data = next;
@@ -194,6 +213,7 @@ class CockpitGridBuilder {
   }
 
   set(row, col, v) {
+    if (row < 0) return; // rowOf が捨てた行(壊れた時刻)
     this.ensure(row);
     this.data[row * COCKPIT_COL_COUNT + col] = v;
     this.alive[row] = 1;
