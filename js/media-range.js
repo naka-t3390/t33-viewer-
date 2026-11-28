@@ -70,3 +70,30 @@ export function buildClientResponseInit(driveStatus, driveHeaders, rangeHeader, 
   }
   return { headers, total };
 }
+
+/** 上流(Drive)への要求を試す最大回数。1 回目を含む。 */
+export const MAX_UPSTREAM_ATTEMPTS = 3;
+
+/** 上流の再試行までの待ち時間(ms)。0 始まりの試行回数。 */
+export function upstreamRetryDelayMs(attempt) {
+  const waits = [200, 600];
+  return waits[Math.min(Math.max(attempt, 0), waits.length - 1)];
+}
+
+/**
+ * 上流の応答を一時的な失敗として待ち直してよいか。
+ *
+ * 連続シークで Range 要求が束になると Drive は 403 `userRateLimitExceeded` を返す。
+ * これをそのまま video へ返すと再生失敗になり、呼び出し側が「映像が壊れている」と
+ * 誤解する(2026-11-29 の所有者報告)。権限不足の 403 は本文で見分ける。
+ *
+ * @param {number} status 上流の HTTP ステータス
+ * @param {string} bodyText 上流の本文(エラー JSON。読めなければ空文字)
+ */
+export function shouldRetryUpstream(status, bodyText) {
+  if (status === 408 || status === 429) return true;
+  if (status >= 500 && status <= 599) return true;
+  if (status !== 403) return false;
+  // Drive のエラー JSON の reason を見る。読めないときは待ち直す側に倒す。
+  return /rateLimitExceeded|quotaExceeded|backendError|userRateLimitExceeded/i.test(bodyText || "");
+}

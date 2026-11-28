@@ -5,6 +5,9 @@ import {
   buildDriveMediaUrl,
   buildDriveHeaders,
   buildClientResponseInit,
+  shouldRetryUpstream,
+  upstreamRetryDelayMs,
+  MAX_UPSTREAM_ATTEMPTS,
 } from "./js/media-range.js";
 
 let driveToken = null; // メモリ保持のみ（永続化しない）
@@ -41,21 +44,40 @@ async function handleMedia(request, url) {
     return new Response("no drive token", { status: 401 });
   }
 
-  let driveRes;
-  try {
-    driveRes = await fetch(buildDriveMediaUrl(fileId), {
-      headers: buildDriveHeaders(request.headers.get("Range"), driveToken),
-    });
-  } catch (err) {
-    return new Response("upstream fetch failed", { status: 502 });
-  }
+  // 連続シークで Range 要求が束になると Drive が 403(レート制限)などを返す。
+  // そのまま video へ渡すと再生失敗になり「映像が壊れている」と誤解されるので、
+  // ここで数回だけ待ち直してから諦める(2026-11-29 の所有者報告)。
+  let driveRes = null;
+  let lastFailure = "upstream fetch failed";
+  for (let attempt = 0; attempt < MAX_UPSTREAM_ATTEMPTS; attempt++) {
+    if (attempt > 0) await sleep(upstreamRetryDelayMs(attempt - 1));
+    let res;
+    try {
+      res = await fetch(buildDriveMediaUrl(fileId), {
+        headers: buildDriveHeaders(request.headers.get("Range"), driveToken),
+      });
+    } catch (err) {
+      lastFailure = "upstream fetch failed";
+      continue; // 通信そのものの失敗。待って取り直す
+    }
+    if (res.status === 401) {
+      driveToken = null;
+      const all = await self.clients.matchAll();
+      for (const c of all) c.postMessage({ type: "drive-401" });
+      return new Response("unauthorized", { status: 401 });
+    }
+    if (res.ok) { driveRes = res; break; } // 200/206
 
-  if (driveRes.status === 401) {
-    driveToken = null;
-    const all = await self.clients.matchAll();
-    for (const c of all) c.postMessage({ type: "drive-401" });
-    return new Response("unauthorized", { status: 401 });
+    // 失敗の本文は小さい JSON。読んでから再試行の可否を決める
+    // (本文を読まずに捨てると reason が判らない)。
+    const text = await res.text().catch(() => "");
+    if (!shouldRetryUpstream(res.status, text)) {
+      return new Response(text || "upstream error", { status: res.status });
+    }
+    lastFailure = text || `upstream ${res.status}`;
+    driveRes = null;
   }
+  if (!driveRes) return new Response(lastFailure, { status: 503 });
 
   // CORS で隠れる Content-Range を、要求 Range と読める Content-Length から自前合成する。
   const rangeHeader = request.headers.get("Range");
@@ -66,3 +88,5 @@ async function handleMedia(request, url) {
 
   return new Response(driveRes.body, { status: driveRes.status, headers });
 }
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -1,6 +1,10 @@
 import { getThemeColors, onThemeChange } from "./theme.js";
 import { segmentAtGlobalTime } from "./parse.js";
 import { computeTimeDomain } from "./timeline.js";
+import {
+  decideVideoError, retryDelayMs,
+  RETRY_SAME, SKIP_SEGMENT,
+} from "./video-error.js";
 import { createSessionLifecycle } from "./lifecycle.js";
 import { headingAt, distanceMeters, nearestPassTime } from "./geo.js";
 import { trackToFeatures } from "./dead-reckoning.js";
@@ -138,6 +142,43 @@ export function renderViewer(model, playback) {
   let pendingSeek = null;      // loadedmetadata 後に適用するローカルシーク秒
   let pendingAutoplay = false; // loadedmetadata 後に自動再生するか
   let lastAutoplay = false;    // 直近 loadSegment の autoplay 意図(エラー時スキップで引き継ぐ)
+  let segRetries = 0;          // 今のセグメントを同じ位置から読み直した回数
+  let lastLocalTime = 0;       // 直近の再生位置(読み直しをここから再開する)
+  let retryTimer = null;       // 読み直しの待ちタイマー(新しい判断が出たら取り消す)
+  // 動画まわりで出した案内。再生が戻ったら消す。ただし「スキップした」は
+  // 実際に映像が欠けたという消えない事実なので、残す(sticky)。
+  let videoNoticeShown = false;
+
+  const errorEl = () => document.getElementById("error");
+  function setVideoNotice(text, sticky = false) {
+    errorEl().textContent = text;
+    videoNoticeShown = !sticky;
+  }
+  function clearVideoNotice() {
+    if (!videoNoticeShown) return;
+    errorEl().textContent = "";
+    videoNoticeShown = false;
+  }
+  function cancelRetry() {
+    if (retryTimer == null) return;
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+
+  /**
+   * 同じ URL を 2 バイトだけ取り直して HTTP ステータスを見る。
+   * MediaError.code だけでは通信の失敗とファイルの破損を区別できない
+   * (Chrome は読み込み失敗も code=4 で返す)。取れなければ null。
+   */
+  async function probeStatus(src) {
+    if (!src) return null;
+    try {
+      const r = await fetch(src, { headers: { Range: "bytes=0-1" } });
+      return r.status;
+    } catch {
+      return null;
+    }
+  }
 
   // 全体タイムライン上の現在時刻（秒）= 現セグメントの開始オフセット + ローカル再生位置。
   function globalTime() {
@@ -147,8 +188,12 @@ export function renderViewer(model, playback) {
 
   async function loadSegment(i, localTime, autoplay) {
     if (i < 0 || i >= segments.length) return;
+    // 先に決まっていた読み直しは、この読み込みで置き換わる。
+    // 取り消さないと、別のセグメントを前のセグメントの再生位置で開いてしまう。
+    cancelRetry();
     currentSeg = i;
     lastAutoplay = autoplay;
+    lastLocalTime = localTime || 0;
     revokeActiveObjectUrl();
     pendingSeek = localTime;
     pendingAutoplay = autoplay;
@@ -181,41 +226,74 @@ export function renderViewer(model, playback) {
       // 握り潰すと利用者からは「10分ちょうどで止まった」としか見えず原因が追えないので、
       // 何が起きたかと復帰方法を画面に出す（10分境界をまたぐ唯一の自動遷移点）。
       video.play().catch((e) => {
-        document.getElementById("error").textContent =
+        setVideoNotice(
           `続きの再生がブラウザに止められました（${e && e.name ? e.name : "NotAllowedError"}）。` +
-          `再生ボタンを押すと ${currentSeg + 1} 本目から続きます。`;
+          `再生ボタンを押すと ${currentSeg + 1} 本目から続きます。`
+        );
       });
       pendingAutoplay = false;
     }
+  };
+  // 再生できるところまで戻ったら、読み直しの案内を消して回数も戻す。
+  video.oncanplay = () => {
+    segRetries = 0;
+    clearVideoNotice();
+  };
+  // 読み直しはここから再開する(エラー時点の currentTime は 0 に戻っていることがある)。
+  video.ontimeupdate = () => {
+    if (video.currentTime > 0) lastLocalTime = video.currentTime;
   };
   video.onended = () => {
     // 次セグメントがあれば先頭から自動再生し、10分境界をまたいで連続再生する（H3）。
     if (currentSeg + 1 < segments.length) loadSegment(currentSeg + 1, 0, true);
   };
-  // 壊れたセグメントの実行時スキップ + 再生失敗の可視化。
-  // スリープ/Doze/切断で moov 未書き込みの mp4 は 0バイト(HTTP 416)や再生不可(DEMUXER)になる。
-  // 0バイトは buildSegmentPlaylist が事前除外するが、サイズは大きいが moov 無しの破損は
-  // 再生してみないと分からないため、ここで次セグメントへ飛ばして連続再生を続ける。
+  // 再生失敗の処置。**どんなエラーでも「壊れている」と決めつけない。**
+  //
+  // スリープ/Doze/切断で moov 未書き込みの mp4 は 0バイト(HTTP 416)や再生不可(DEMUXER)に
+  // なる。0バイトは buildSegmentPlaylist が事前除外するが、moov 無しの破損は再生して
+  // みないと分からないので、その場合だけ次セグメントへ飛ばして連続再生を続ける。
+  //
+  // 一方、シークを続けると Drive が 403(レート制限)などを返し、同じく再生失敗になる。
+  // ここを区別せずに飛ばしていたため、無傷の映像で「一部の映像が壊れているため、その区間を
+  // スキップしました」が出ていた(2026-11-29 の所有者報告)。通信側なら**同じ位置で読み直す**。
   video.onerror = async () => {
-    // まだ後続セグメントがあるなら、壊れた1本を飛ばして次を試す(直近の再生意図を引き継ぐ)。
-    if (currentSeg + 1 < segments.length) {
-      document.getElementById("error").textContent =
-        "一部の映像が壊れているため、その区間をスキップしました";
+    const me = video.error;
+    const code = me ? me.code : null;
+    const src = video.currentSrc;
+    const httpStatus = await probeStatus(src);
+    const action = decideVideoError({
+      code,
+      httpStatus,
+      retries: segRetries,
+      hasNextSegment: currentSeg + 1 < segments.length,
+    });
+
+    if (action === RETRY_SAME) {
+      segRetries += 1;
+      const at = lastLocalTime;
+      const seg = currentSeg;
+      setVideoNotice(`映像の読み込みに失敗したので、同じ位置から読み直しています（${segRetries} 回目）`);
+      cancelRetry();
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        loadSegment(seg, at, lastAutoplay);
+      }, retryDelayMs(segRetries - 1));
+      return;
+    }
+    if (action === SKIP_SEGMENT) {
+      segRetries = 0;
+      // 映像が実際に欠けたという事実なので、再生が戻っても消さない。
+      setVideoNotice("一部の映像が壊れているため、その区間をスキップしました", true);
       loadSegment(currentSeg + 1, 0, lastAutoplay);
       return;
     }
-    // 最終セグメントまで全滅した場合のみ、原因切り分け用に MediaError と実 HTTP を出す。
-    const me = video.error;
-    let http = "";
-    try {
-      const r = await fetch(video.currentSrc, { headers: { Range: "bytes=0-1" } });
-      http = ` / HTTP ${r.status}`;
-    } catch {
-      http = " / HTTP 取得失敗";
-    }
-    document.getElementById("error").textContent =
-      `動画を再生できません: MediaError code=${me ? me.code : "?"}` +
-      `${me && me.message ? ` (${me.message})` : ""}${http}`;
+    // 打つ手なし。原因切り分け用に MediaError と実 HTTP を出す。
+    setVideoNotice(
+      `動画を再生できません: MediaError code=${code == null ? "?" : code}` +
+      `${me && me.message ? ` (${me.message})` : ""}` +
+      ` / HTTP ${httpStatus == null ? "取得失敗" : httpStatus}`,
+      true
+    );
   };
 
   if (segments.length > 0) {
@@ -225,6 +303,8 @@ export function renderViewer(model, playback) {
     video.onloadedmetadata = null;
     video.onended = null;
     video.onerror = null;
+    video.oncanplay = null;
+    video.ontimeupdate = null;
     video.removeAttribute("src");
     video.style.display = "none";
   }

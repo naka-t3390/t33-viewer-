@@ -6,6 +6,9 @@ import {
   parseMediaPath,
   buildMediaUrl,
   buildDriveMediaUrl,
+  shouldRetryUpstream,
+  upstreamRetryDelayMs,
+  MAX_UPSTREAM_ATTEMPTS,
   buildDriveHeaders,
   parseByteRange,
   buildClientResponseInit,
@@ -102,4 +105,41 @@ test("buildClientResponseInit: 200(Range非対応)は Content-Range なし・Acc
   const { headers } = buildClientResponseInit(200, h, null, null);
   assert.equal(headers["Content-Range"], undefined);
   assert.equal(headers["Accept-Ranges"], "bytes");
+});
+
+// ---- 上流(Drive)の再試行 ----
+// 2026-11-29: 連続シークで 403(レート制限)が返り、video が再生失敗 →
+// 呼び出し側が「映像が壊れている」と誤解して次のセグメントへ飛ばしていた。
+
+test("レート制限と一時障害は待ち直す", () => {
+  assert.equal(shouldRetryUpstream(429, ""), true);
+  assert.equal(shouldRetryUpstream(408, ""), true);
+  assert.equal(shouldRetryUpstream(500, ""), true);
+  assert.equal(shouldRetryUpstream(503, ""), true);
+});
+
+test("403 は本文の reason で見分ける(権限不足は待っても直らない)", () => {
+  const rateLimited = JSON.stringify({
+    error: { errors: [{ reason: "userRateLimitExceeded" }], code: 403 },
+  });
+  const forbidden = JSON.stringify({
+    error: { errors: [{ reason: "insufficientFilePermissions" }], code: 403 },
+  });
+  assert.equal(shouldRetryUpstream(403, rateLimited), true);
+  assert.equal(shouldRetryUpstream(403, forbidden), false);
+  assert.equal(shouldRetryUpstream(403, ""), false, "reason が読めなければ待ち直さない");
+});
+
+test("成功や 404 は再試行しない", () => {
+  assert.equal(shouldRetryUpstream(206, ""), false);
+  assert.equal(shouldRetryUpstream(200, ""), false);
+  assert.equal(shouldRetryUpstream(404, ""), false);
+});
+
+test("上流の待ち時間は少しずつ延び、範囲外でも必ず値を返す", () => {
+  assert.equal(MAX_UPSTREAM_ATTEMPTS, 3);
+  assert.equal(upstreamRetryDelayMs(0), 200);
+  assert.equal(upstreamRetryDelayMs(1), 600);
+  assert.equal(upstreamRetryDelayMs(5), 600, "上で頭打ち");
+  assert.equal(upstreamRetryDelayMs(-1), 200, "負でも落ちない");
 });
