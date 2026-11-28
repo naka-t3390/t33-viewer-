@@ -69,13 +69,6 @@ button:disabled { opacity:.5; cursor:default; }
 #error { color:#ef4444; padding:0 16px; font-size:.9rem; }
 .warn { color:#f59e0b; padding:0 16px; font-size:.85rem; }
 
-/* 最上部: ゲージを横一列・縦幅を絞った帯で表示 */
-.gaugebar { display:flex; gap:8px; padding:6px 12px; overflow-x:auto; flex:0 0 auto; }
-.gauge { flex:1 1 0; min-width:104px; display:flex; align-items:baseline; gap:6px;
-         background:var(--card-bg); border:1px solid var(--border); border-radius:6px; padding:3px 8px; white-space:nowrap; }
-.gauge .k { color:var(--text-muted); font-size:.7rem; }
-.gauge .v { font-size:1.15rem; font-weight:700; margin-left:auto; }
-.gauge .u { color:var(--text-subtle); font-size:.65rem; }
 
 /* 中段: 左=動画(16:9固定) / 右=グラフ。動画は高さ基準で 16:9 を保ち、
    幅を変えても動画のサイズ・比率は変わらない(余った横幅はグラフ、余った縦は地図が吸収)。 */

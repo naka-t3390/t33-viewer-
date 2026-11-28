@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  flowFromKw, batterySegmentsOf, energyFlowStateOf, flowDots,
+  flowFromKw, batteryFillsOf, energyFlowStateOf, flowDots,
   FLOW_NONE, FLOW_DRIVE, FLOW_REGEN,
   GENERATOR_PATH, FRONT_PATH, MIN_GENERATOR_RPM,
 } from "../js/energy-flow.js";
@@ -33,15 +33,30 @@ test("正が給電(電池→車輪)、負が回生(車輪→電池)", () => {
   assert.equal(flowFromKw(200).strength, 1, "90kW で振り切れたまま");
 });
 
-test("電池の区切りは 25% ごとの切り上げ。取れなければ null", () => {
-  assert.equal(batterySegmentsOf(NaN), null);
-  assert.equal(batterySegmentsOf(0), 0);
-  assert.equal(batterySegmentsOf(0.1), 1, "少しでも残っていれば 1 つ点く");
-  assert.equal(batterySegmentsOf(25), 1);
-  assert.equal(batterySegmentsOf(25.1), 2);
-  assert.equal(batterySegmentsOf(55.9), 3);
-  assert.equal(batterySegmentsOf(100), 4);
-  assert.equal(batterySegmentsOf(120), 4, "上でクランプ");
+test("電池は SOC に比例して塗る。取れなければ null", () => {
+  assert.equal(batteryFillsOf(NaN), null);
+  assert.deepEqual(batteryFillsOf(0), [0, 0, 0, 0]);
+  assert.deepEqual(batteryFillsOf(25), [1, 0, 0, 0], "ちょうど 1 本分");
+  assert.deepEqual(batteryFillsOf(50), [1, 1, 0, 0]);
+  assert.deepEqual(batteryFillsOf(100), [1, 1, 1, 1]);
+  assert.deepEqual(batteryFillsOf(120), [1, 1, 1, 1], "上でクランプ");
+  assert.deepEqual(batteryFillsOf(-5), [0, 0, 0, 0], "下でクランプ");
+});
+
+test("端の 1 本が途中まで塗られる(切り上げで多く見せない)", () => {
+  // 2026-11-29 の指摘: 59.1% が 3 本(=75%)に見えていた
+  const f = batteryFillsOf(59.1);
+  assert.deepEqual(f.slice(0, 2), [1, 1], "2 本は満タン");
+  near(f[2], (59.1 - 50) / 25, 1e-9, "3 本目は 36.4% だけ");
+  assert.equal(f[3], 0, "4 本目は空");
+  // 少しでも残っていれば 1 本目が少しだけ点く(全部空と見分けがつく)
+  near(batteryFillsOf(0.1)[0], 0.004, 1e-9);
+});
+
+test("SOC が 53〜66% の間で動くと塗りも動く(この走行で変化が見える)", () => {
+  // 旧実装はこの帯域すべてが 3 本で、走行中まったく変わらなかった
+  const low = batteryFillsOf(53.1), high = batteryFillsOf(65.9);
+  assert.ok(high[2] > low[2], `${high[2]} > ${low[2]}`);
 });
 
 // ---- サンプルから状態を作る ----
@@ -49,7 +64,7 @@ test("電池の区切りは 25% ごとの切り上げ。取れなければ null"
 test("CAN が無ければ流れを出さず、電池はグレー(null)にする", () => {
   const s = energyFlowStateOf(null);
   assert.equal(s.generating, false);
-  assert.equal(s.batterySegments, null);
+  assert.equal(s.batteryFills, null);
   assert.equal(s.front, null);
   assert.equal(s.rear, null);
   assert.equal(s.brakeLight, false);

@@ -1,5 +1,5 @@
 import { getThemeColors, onThemeChange } from "./theme.js";
-import { hvLabel, segmentAtGlobalTime } from "./parse.js";
+import { segmentAtGlobalTime } from "./parse.js";
 import { computeTimeDomain } from "./timeline.js";
 import { createSessionLifecycle } from "./lifecycle.js";
 import { headingAt, distanceMeters, nearestPassTime } from "./geo.js";
@@ -117,7 +117,6 @@ export function renderViewer(model, playback) {
   const { samples, graph, warnings } = model;
   // 表示中の軌跡。生の GPS で始まり、CAN による補正が済めば差し替わる(setCorrection)。
   let track = model.track;
-  const times = samples.map((s) => s.t);
   const video = document.getElementById("video");
 
   document.getElementById("warnings").textContent = (warnings || []).join("  /  ");
@@ -539,19 +538,8 @@ export function renderViewer(model, playback) {
   }
   currentFit = fit; // 右枠の切り替えでもこの世代の fit を呼べるようにする
 
-  const fmt = (v) => (v == null ? "--" : Math.round(v * 10) / 10);
   function update() {
     const t = globalTime();
-    const i = nearest(times, t);
-    if (i >= 0) {
-      const s = samples[i];
-      document.getElementById("g-speed").textContent = fmt(s.speed);
-      document.getElementById("g-rpm").textContent = fmt(s.rpm);
-      document.getElementById("g-coolant").textContent = fmt(s.coolant);
-      document.getElementById("g-throttle").textContent = fmt(s.throttle);
-      document.getElementById("g-hv").textContent = hvLabel(s.hv_state);
-      document.getElementById("g-time").textContent = t.toFixed(1);
-    }
     if (lmarker) {
       const j = nearest(trackTimes, t);
       if (j >= 0) lmarker.setLngLat([track[j].lon, track[j].lat]);

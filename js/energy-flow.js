@@ -72,10 +72,22 @@ export function flowFromKw(kw) {
 /** 後退時も回転数の絶対値で出力を出す(向きはトルクの符号で決まる)。 */
 const axleOf = (torqueNm, rpm) => flowFromKw((torqueNm * Math.abs(rpm)) / NM_RPM_PER_KW);
 
-/** 1 区切り 25% で切り上げ(少しでも残っていれば 1 つ点く)。取れなければ null。 */
-export function batterySegmentsOf(socPct) {
+/**
+ * 4 区切りそれぞれの塗り具合(0〜1)。取れなければ null。
+ *
+ * **切り上げにしない。** 1 区切り 25% を切り上げると SOC 59% が 3 本(=75%)に見え、
+ * 残量が最大 25 ポイント多く読めてしまう。しかも e-POWER の SOC は 50〜66% しか
+ * 動かないので、走行中ずっと 3 本のまま変わらない(2026-11-29 の所有者指摘)。
+ * 区切りの絵は残したまま、**端の 1 本を途中まで塗って** SOC をそのまま映す。
+ */
+export function batteryFillsOf(socPct) {
   if (!Number.isFinite(socPct)) return null;
-  return clamp(Math.ceil(clamp(socPct, 0, 100) / SOC_PER_SEGMENT), 0, BATTERY_SEGMENT_COUNT);
+  const soc = clamp(socPct, 0, 100);
+  const fills = [];
+  for (let i = 0; i < BATTERY_SEGMENT_COUNT; i++) {
+    fills.push(clamp((soc - i * SOC_PER_SEGMENT) / SOC_PER_SEGMENT, 0, 1));
+  }
+  return fills;
 }
 
 /**
@@ -89,7 +101,7 @@ export function energyFlowStateOf(sample) {
   const s = sample || {};
   if (!has) {
     return {
-      generating: false, generatorStrength: 0, batterySegments: null,
+      generating: false, generatorStrength: 0, batteryFills: null,
       front: null, rear: null, brakeLight: false,
     };
   }
@@ -103,7 +115,7 @@ export function energyFlowStateOf(sample) {
   return {
     generating,
     generatorStrength: generating ? clamp(rpm / FULL_GENERATOR_RPM, 0, 1) : 0,
-    batterySegments: batterySegmentsOf(s.socPct),
+    batteryFills: batteryFillsOf(s.socPct),
     front,
     rear,
     brakeLight: (Number.isFinite(s.brakeRaw) && s.brakeRaw > 0) || strongRegen,
@@ -254,8 +266,13 @@ function drawWheelRing(ctx, ring, flow, u, t) {
   ctx.restore();
 }
 
-/** 電池の 4 区切り。不明(null)なら全部グレー(取れない値の約束)。 */
-function drawBattery(ctx, segments, u) {
+/**
+ * 電池の 4 区切り。不明(null)なら全部グレー(取れない値の約束)。
+ *
+ * 各区切りは `fills[i]`(0〜1)の分だけ**下から**塗る。色の付き方を全点灯のときと
+ * 揃えたいので、グラデーションは区切り全体に張ったまま下側だけを切り出す。
+ */
+function drawBattery(ctx, fills, u) {
   ctx.fillStyle = "rgba(12,12,14,0.92)";
   ctx.beginPath();
   ctx.roundRect(BATTERY_BASE.x * u, BATTERY_BASE.y * u, BATTERY_BASE.w * u, BATTERY_BASE.h * u, 6 * u);
@@ -265,24 +282,33 @@ function drawBattery(ctx, segments, u) {
     const y = BATTERY_SEGMENT.y * u;
     const w = BATTERY_SEGMENT.w * u;
     const h = BATTERY_SEGMENT.h * u;
-    if (segments === null) {
-      ctx.fillStyle = "rgba(110,110,110,0.45)";
-    } else if (i < segments) {
+    const r = 4 * u;
+
+    // 下地(未点灯、または取れていないときのグレー)
+    ctx.fillStyle = fills === null ? "rgba(110,110,110,0.45)" : "rgba(255,255,255,0.10)";
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.fill();
+
+    const f = fills === null ? 0 : fills[i];
+    if (f > 0) {
       const g = ctx.createLinearGradient(0, y, 0, y + h);
       g.addColorStop(0, "#A8E4FF");
       g.addColorStop(0.5, "#2997FF");
       g.addColorStop(1, "#0A3A66");
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+      ctx.clip();
       ctx.fillStyle = g;
-    } else {
-      ctx.fillStyle = "rgba(255,255,255,0.10)";
+      ctx.fillRect(x, y + h * (1 - f), w, h * f);
+      ctx.restore();
     }
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 4 * u);
-    ctx.fill();
+
     ctx.strokeStyle = "rgba(255,255,255,0.28)";
     ctx.lineWidth = 1.5 * u;
     ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 4 * u);
+    ctx.roundRect(x, y, w, h, r);
     ctx.stroke();
   }
 }
@@ -353,7 +379,7 @@ export function drawEnergyFlow(ctx, width, state, tMs) {
   if (state.brakeLight) drawBrakeLights(ctx, u);
   drawWheelRing(ctx, FRONT_WHEEL_RING, state.front, u, t);
   drawWheelRing(ctx, REAR_WHEEL_RING, state.rear, u, t);
-  drawBattery(ctx, state.batterySegments, u);
+  drawBattery(ctx, state.batteryFills, u);
   if (state.generating) {
     drawArrows(ctx, GENERATOR_PATH, { flow: FLOW_DRIVE, strength: state.generatorStrength },
       GENERATOR_DOT, GENERATOR_HIGHLIGHT, u, t);
