@@ -243,6 +243,9 @@ export function renderViewer(model, playback) {
   video.ontimeupdate = () => {
     if (video.currentTime > 0) lastLocalTime = video.currentTime;
   };
+  video.onplay = () => {
+    onVideoPlay();
+  };
   video.onended = () => {
     // 次セグメントがあれば先頭から自動再生し、10分境界をまたいで連続再生する（H3）。
     if (currentSeg + 1 < segments.length) loadSegment(currentSeg + 1, 0, true);
@@ -314,9 +317,11 @@ export function renderViewer(model, playback) {
   let lmap = null, lmarker = null;
   // CAN による補正の受け口。軌跡なしセッション(地図なし)では何もしない。
   let setCorrection = () => {};
-  // ヘッドアップ(進行方向を上)表示の状態。update()/fit() から参照するため外側で保持する。
-  // applyMapView(t) は地図生成時に実体を差し込む(軌跡なしセッションでは no-op のまま)。
+  // ヘッドアップ(進行方向を上)および動画再生中の自車追従の状態。
+  // applyMapView(t) / onVideoPlay() / onSeek() は地図生成時に実体を差し込む(軌跡なしでは no-op)。
   let applyMapView = () => {};
+  let onVideoPlay = () => {};
+  let onSeek = () => {};
   const mapEl = document.getElementById("map");
   if (track.length && window.maplibregl) {
     mapEl.classList.remove("nomap");
@@ -386,9 +391,10 @@ export function renderViewer(model, playback) {
     carEl.className = "car-marker";
     lmarker = new maplibregl.Marker({ element: carEl }).setLngLat(lnglats[0]).addTo(lmap);
 
-    // --- ノースアップ ⇔ ヘッドアップ(進行方向を上) 切替 ---
+    // --- ノースアップ(再生中は自車中央追従) ⇔ ヘッドアップ(進行方向を上) 切替 ---
     const MIN_MOVE_M = 5; // これ未満の移動は停車とみなし直前の方位を保持する
     let headUp = false;
+    let followDuringPlay = true; // 再生中は赤いポッチを常に中央に置いてスクロールする
     let lastBearing = 0;  // 最後に確定した進行方位(停車中の保持用)
     // 直前にカメラへ適用した自車位置(track index)と方位。ここが変わらない限り
     // jumpTo しない。毎フレーム jumpTo すると進行中のズーム操作(ホイール/ピンチ/±)を
@@ -397,12 +403,23 @@ export function renderViewer(model, playback) {
     let lastAppliedJ = null;
     let lastAppliedBearing = null;
 
+    const isVideoPlaying = () => !!(video && !video.paused && !video.ended);
+
     function carLngLatAt(t) {
       const j = nearest(trackTimes, t);
       return j >= 0 ? [track[j].lon, track[j].lat] : lnglats[0];
     }
+    // ノースアップ時の再生中追従: 向きと縮尺は維持し、現在位置(赤いポッチ)を中央へ。
+    function applyFollow(t) {
+      if (lmap.isZooming && lmap.isZooming()) return;
+      const j = nearest(trackTimes, t);
+      if (j === lastAppliedJ) return;
+      lastAppliedJ = j;
+      lmap.jumpTo({ center: carLngLatAt(t) });
+    }
     // 自車中心・進行方向を上。bearing は MapLibre ネイティブ機能(文字は正立のまま)。
     function applyHeadUp(t) {
+      if (lmap.isZooming && lmap.isZooming()) return;
       const j = nearest(trackTimes, t);
       if (j >= 0) {
         const b = headingAt(track, j, MIN_MOVE_M);
@@ -413,8 +430,24 @@ export function renderViewer(model, playback) {
       lastAppliedBearing = lastBearing;
       lmap.jumpTo({ center: carLngLatAt(t), bearing: lastBearing });
     }
-    // update()/fit() から毎フレーム呼ばれる。ヘッドアップ時のみ追従+回転を適用する。
-    applyMapView = (t) => { if (headUp) applyHeadUp(t); };
+    // update() から毎フレーム呼ばれる。ヘッドアップ時は常時追従+回転、
+    // ノースアップ時は動画再生中のみ自車を中央に置いてスクロールする。
+    applyMapView = (t) => {
+      if (headUp) {
+        applyHeadUp(t);
+      } else if (followDuringPlay && isVideoPlaying()) {
+        applyFollow(t);
+      }
+    };
+    onVideoPlay = () => {
+      followDuringPlay = true;
+      lastAppliedJ = null; // 再生開始直後に必ず現在位置を中央へ寄せる
+      applyMapView(globalTime());
+    };
+    onSeek = () => {
+      followDuringPlay = true;
+      lastAppliedJ = null;
+    };
 
     // ボタン群(全体を表示 / 進行方向を上)。地図の子ではなく #map 直下の素の DOM。
     const NorthLabel = "⬆ 北を上";
@@ -438,15 +471,20 @@ export function renderViewer(model, playback) {
       headUp = false;
       headBtn.classList.remove("active");
       headBtn.textContent = HeadLabel;
+      lastAppliedJ = null;
+      lastAppliedBearing = null;
       lmap.jumpTo({ bearing: 0 });
     }
     // 全体を表示: こちらだけが縮尺を変える(北を上に戻して軌跡全体へフィット)。
+    // 再生中でも全体を見渡せるよう追従を一時解除する(再度再生/シーク/進行方向を上 で復帰)。
     fitBtn.addEventListener("click", () => {
+      followDuringPlay = false;
       toNorthUp();
       lmap.fitBounds(bounds, { padding: 24 });
     });
     headBtn.addEventListener("click", () => {
       if (headUp) { toNorthUp(); return; }
+      followDuringPlay = true;
       headUp = true;
       headBtn.classList.add("active");
       headBtn.textContent = NorthLabel; // 次に戻せる状態を表示
@@ -624,7 +662,7 @@ export function renderViewer(model, playback) {
       const j = nearest(trackTimes, t);
       if (j >= 0) lmarker.setLngLat([track[j].lon, track[j].lat]);
     }
-    applyMapView(t); // ヘッドアップ時は自車追従+回転を適用(ノースアップ時は no-op)
+    applyMapView(t); // ヘッドアップ時または動画再生中は自車を中央へ追従
     // 端末画面は表示しているときだけ描く(隠れている間は CPU を使わない)。
     // 地図のマーカーとグラフのカーソルと同じ t を渡すので、必ず同じ時刻を指す。
     if (cockpitPanel && isCockpitVisible()) {
@@ -637,6 +675,7 @@ export function renderViewer(model, playback) {
   // グローバル時刻(秒)へ移動する。グラフのクリックと地図のクリックが共用する。
   // 再生状態は変えない ―― 再生中なら移動先から再生が続き、一時停止中は止まったまま。
   function seekToGlobal(target) {
+    onSeek();
     if (segments.length > 1) {
       // 確定済み baseOffsets で対象セグメントとローカル時刻を求め、跨ぎシークする。
       const playlist = baseOffsets.map((b) => ({ baseOffsetSec: b }));
