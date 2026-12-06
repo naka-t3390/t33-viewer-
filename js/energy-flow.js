@@ -29,6 +29,13 @@ const BRAKE_HIGH_MOUNT = { cx: 724, cy: 94, r: 24 };
 /** 画像に描かれた電池を隠す下地と、その上の 4 区切り。 */
 const BATTERY_BASE = { x: 396, y: 156, w: 152, h: 96 };
 const BATTERY_SEGMENT = { w: 32, h: 84, y: 162, x0: 402, gap: 36 };
+/**
+ * 電池の下に出す SOC の数値。端末の `EnergyFlowOverlay.kt` と同じ位置・同じ書式。
+ * 画像座標なので、描くときは拡大率 `u` を掛ける。
+ */
+const BATTERY_LABEL = { fontSize: 40, gap: 4, padX: 10, padY: 2, lineHeight: 1.2 };
+const BATTERY_LABEL_COLOR = "#E0F2FF";
+const BATTERY_LABEL_BG = "rgba(12,12,14,0.8)";
 
 /** 矢印の間隔(画像座標)と、経路の両端で薄くなる長さ。 */
 const DOT_GAP = 28;
@@ -101,7 +108,7 @@ export function energyFlowStateOf(sample) {
   const s = sample || {};
   if (!has) {
     return {
-      generating: false, generatorStrength: 0, batteryFills: null,
+      generating: false, generatorStrength: 0, batteryFills: null, socPct: null,
       front: null, rear: null, brakeLight: false,
     };
   }
@@ -116,6 +123,7 @@ export function energyFlowStateOf(sample) {
     generating,
     generatorStrength: generating ? clamp(rpm / FULL_GENERATOR_RPM, 0, 1) : 0,
     batteryFills: batteryFillsOf(s.socPct),
+    socPct: Number.isFinite(s.socPct) ? s.socPct : null,
     front,
     rear,
     brakeLight: (Number.isFinite(s.brakeRaw) && s.brakeRaw > 0) || strongRegen,
@@ -271,8 +279,12 @@ function drawWheelRing(ctx, ring, flow, u, t) {
  *
  * 各区切りは `fills[i]`(0〜1)の分だけ**下から**塗る。色の付き方を全点灯のときと
  * 揃えたいので、グラデーションは区切り全体に張ったまま下側だけを切り出す。
+ *
+ * 区切りの下には SOC の数値(`xx.x%`)を出す。4 区切りだけでは e-POWER の狭い
+ * SOC 域(50〜66%)の違いが読み取れないため。取れないときは**何も出さない**
+ * (0% と読めてしまうので)。
  */
-function drawBattery(ctx, fills, u) {
+function drawBattery(ctx, fills, socPct, u) {
   ctx.fillStyle = "rgba(12,12,14,0.92)";
   ctx.beginPath();
   ctx.roundRect(BATTERY_BASE.x * u, BATTERY_BASE.y * u, BATTERY_BASE.w * u, BATTERY_BASE.h * u, 6 * u);
@@ -311,6 +323,32 @@ function drawBattery(ctx, fills, u) {
     ctx.roundRect(x, y, w, h, r);
     ctx.stroke();
   }
+
+  drawBatteryLabel(ctx, socPct, u);
+}
+
+/** 電池の真下に `xx.x%` を中央寄せで出す。取れないときは出さない。 */
+function drawBatteryLabel(ctx, socPct, u) {
+  if (!Number.isFinite(socPct)) return;
+  const text = `${clamp(socPct, 0, 100).toFixed(1)}%`;
+  const fontSize = BATTERY_LABEL.fontSize * u;
+  ctx.save();
+  ctx.font = `700 ${fontSize}px system-ui, -apple-system, "Helvetica Neue", sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  const textW = ctx.measureText(text).width;
+  const textH = fontSize * BATTERY_LABEL.lineHeight;
+  const cx = (BATTERY_BASE.x + BATTERY_BASE.w / 2) * u;
+  const top = (BATTERY_BASE.y + BATTERY_BASE.h + BATTERY_LABEL.gap) * u;
+  const padX = BATTERY_LABEL.padX * u;
+  const padY = BATTERY_LABEL.padY * u;
+  ctx.fillStyle = BATTERY_LABEL_BG;
+  ctx.beginPath();
+  ctx.roundRect(cx - textW / 2 - padX, top - padY, textW + padX * 2, textH + padY * 2, 8 * u);
+  ctx.fill();
+  ctx.fillStyle = BATTERY_LABEL_COLOR;
+  ctx.fillText(text, cx, top);
+  ctx.restore();
 }
 
 /**
@@ -379,7 +417,7 @@ export function drawEnergyFlow(ctx, width, state, tMs) {
   if (state.brakeLight) drawBrakeLights(ctx, u);
   drawWheelRing(ctx, FRONT_WHEEL_RING, state.front, u, t);
   drawWheelRing(ctx, REAR_WHEEL_RING, state.rear, u, t);
-  drawBattery(ctx, state.batteryFills, u);
+  drawBattery(ctx, state.batteryFills, state.socPct, u);
   if (state.generating) {
     drawArrows(ctx, GENERATOR_PATH, { flow: FLOW_DRIVE, strength: state.generatorStrength },
       GENERATOR_DOT, GENERATOR_HIGHLIGHT, u, t);

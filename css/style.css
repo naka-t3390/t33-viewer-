@@ -216,7 +216,6 @@ body.cockpit-on video { width: 100%; height: auto; max-width: calc(46vh * 16 / 9
 
 .cockpit-panel .cp-head { display: flex; align-items: center; gap: 0.4em; font-size: 1.0em; }
 .cockpit-panel .cp-title { font-weight: 700; }
-.cockpit-panel .cp-rec { color: #ff3d00; font-weight: 700; font-size: 0.8em; }
 .cockpit-panel .cp-clock { margin-left: auto; color: var(--cp-green); font-weight: 700; font-size: 0.9em; }
 
 /* CAN が無い/落ちた区間。もっともらしい値を出さず、はっきり言う。 */

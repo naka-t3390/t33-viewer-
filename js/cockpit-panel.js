@@ -18,7 +18,6 @@ const SPEED_MAX_KMH = 180;
 const HTML = `
 <div class="cp-head">
   <span class="cp-title">T33 Monitor</span>
-  <span class="cp-rec">● REC</span>
   <span class="cp-clock" data-cp="clock">0:00.0</span>
 </div>
 <div class="cp-nocan" data-cp="nocan">CAN なし</div>
@@ -40,20 +39,6 @@ const HTML = `
   <div class="cp-bar"><i data-cp="speedbar"></i></div>
 </div>
 
-<div class="cp-card cp-bms">
-  <div class="cp-bms-grid">
-    <div class="cp-bms-cell"><span class="cp-k">電圧</span><span class="cp-v" data-cp="volt">---</span><span class="cp-u">V</span></div>
-    <div class="cp-bms-cell"><span class="cp-k">電流</span><span class="cp-v" data-cp="amp">---</span><span class="cp-u">A</span></div>
-    <div class="cp-bms-cell"><span class="cp-k">SOC</span><span class="cp-v" data-cp="soc">---</span><span class="cp-u">%</span></div>
-    <div class="cp-bms-cell"><span class="cp-k">発電</span><span class="cp-v" data-cp="erpm">0</span><span class="cp-u">rpm</span></div>
-  </div>
-  <div class="cp-row cp-power-row">
-    <span class="cp-k">電池電力</span>
-    <span class="cp-power" data-cp="power">---</span><span class="cp-u">kW</span>
-    <span class="cp-note">負が放電</span>
-  </div>
-</div>
-
 <div class="cp-motors">
   <div class="cp-card cp-motor">
     <div class="cp-row cp-baseline cp-motor-head">
@@ -73,6 +58,11 @@ const HTML = `
   </div>
 </div>
 
+<div class="cp-chassis">
+  <img src="img/t33_chassis_cutaway.webp" alt="T33 のカットアウェイ図" data-cp="chassis">
+  <canvas data-cp="flow"></canvas>
+</div>
+
 <div class="cp-card cp-left">
   <div class="cp-chips">
     <div class="cp-chip"><span class="cp-k">水温</span><span class="cp-chip-v" data-cp="coolant">--</span></div>
@@ -84,9 +74,18 @@ const HTML = `
   <div class="cp-split" data-cp="split">前 0% : 後 0%</div>
 </div>
 
-<div class="cp-chassis">
-  <img src="img/t33_chassis_cutaway.webp" alt="T33 のカットアウェイ図" data-cp="chassis">
-  <canvas data-cp="flow"></canvas>
+<div class="cp-card cp-bms">
+  <div class="cp-bms-grid">
+    <div class="cp-bms-cell"><span class="cp-k">電圧</span><span class="cp-v" data-cp="volt">---</span><span class="cp-u">V</span></div>
+    <div class="cp-bms-cell"><span class="cp-k">電流</span><span class="cp-v" data-cp="amp">---</span><span class="cp-u">A</span></div>
+    <div class="cp-bms-cell"><span class="cp-k">SOC</span><span class="cp-v" data-cp="soc">---</span><span class="cp-u">%</span></div>
+    <div class="cp-bms-cell"><span class="cp-k">発電</span><span class="cp-v" data-cp="erpm">0</span><span class="cp-u">rpm</span></div>
+  </div>
+  <div class="cp-row cp-power-row">
+    <span class="cp-k">電池電力</span>
+    <span class="cp-power" data-cp="power">---</span><span class="cp-u">kW</span>
+    <span class="cp-note">負が放電</span>
+  </div>
 </div>
 
 <div class="cp-card cp-topview">

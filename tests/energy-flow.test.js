@@ -65,6 +65,7 @@ test("CAN が無ければ流れを出さず、電池はグレー(null)にする"
   const s = energyFlowStateOf(null);
   assert.equal(s.generating, false);
   assert.equal(s.batteryFills, null);
+  assert.equal(s.socPct, null, "数値も出さない(0% と読めてしまう)");
   assert.equal(s.front, null);
   assert.equal(s.rear, null);
   assert.equal(s.brakeLight, false);
@@ -107,6 +108,12 @@ test("ブレーキランプは踏力があるとき、または強い回生の�
 test("ブレーキ踏力が取れていなくても強い回生だけで点く", () => {
   const s = energyFlowStateOf(sampleOf({ brakeRaw: NaN, rearTorqueNm: -60, rearRpm: 3000 }));
   assert.equal(s.brakeLight, true);
+});
+
+test("電池の下に出す SOC の数値をそのまま渡す。取れなければ null", () => {
+  // 4 区切りだけでは e-POWER の狭い SOC 域(50〜66%)の違いが読めないので数値も出す
+  assert.equal(energyFlowStateOf(sampleOf({ socPct: 52.4 })).socPct, 52.4);
+  assert.equal(energyFlowStateOf(sampleOf({ socPct: NaN })).socPct, null);
 });
 
 // ---- 矢印の並び ----
