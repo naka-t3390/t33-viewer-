@@ -154,8 +154,8 @@ function hex4(text, i) {
 
 const idKey = (s) => (s.charCodeAt(0) << 16) | (s.charCodeAt(1) << 8) | s.charCodeAt(2);
 
-const K_289 = idKey("289"); // 既存バス 車体速度 b6-7 / 前輪速 b2-3(FL), b4-5(FR)
-const K_28A = idKey("28A"); // 既存バス 後輪速 b2-3(RL), b0-1(RR)
+const K_289 = idKey("289"); // 既存バス 車体速度 b6-7 / 後輪速 b2-3(RL), b4-5(RR)
+const K_28A = idKey("28A"); // 既存バス 前輪速 b2-3(FL), b0-1(FR)
 const K_0AB = idKey("0AB"); // 既存バス ヨーレート b6-7
 const K_141 = idKey("141"); // 既存バス 舵角 b2-3
 const K_0B4 = idKey("0B4"); // 既存バス 前後G b2-3
@@ -435,20 +435,26 @@ export function createCanSignalParser(startMs) {
         if (v >= 0) grid.set(row, C.accelGRaw, v);
         return;
       }
+      // `289` は**後輪**、`28A` が**前輪**。2026-12-06 に 2 セッション
+      // (33,000 サンプル)でアッカーマン幾何との残差を測り直して分かった。
+      // 前後を取り違えていた間は、旋回のたびに前後で逆向きの矢印が出ていた
+      // (幾何は「同じ側なら前輪のほうが速い」と言うのに、実測は逆になるため)。
+      // 残差は現行 2.6〜3.8% に対し入れ替えで 0.8〜1.1%、しかもギア比 17.3 付近で
+      // 最小になる(取り違えたままだと、どのギア比でも合わない)。
       case K_289: {
         const body = u16(6);
         if (body >= 0) speed.push({ t, kmh: body / SPEED_COUNTS_PER_KMH });
-        const fl = u16(2);
-        if (fl >= 0) grid.set(row, C.wheelFL, wheelSpeedKmh(fl));
-        const fr = u16(4);
-        if (fr >= 0) grid.set(row, C.wheelFR, wheelSpeedKmh(fr));
+        const rl = u16(2);
+        if (rl >= 0) grid.set(row, C.wheelRL, wheelSpeedKmh(rl));
+        const rr = u16(4);
+        if (rr >= 0) grid.set(row, C.wheelRR, wheelSpeedKmh(rr));
         return;
       }
       case K_28A: {
-        const rl = u16(2);
-        if (rl >= 0) grid.set(row, C.wheelRL, wheelSpeedKmh(rl));
-        const rr = u16(0);
-        if (rr >= 0) grid.set(row, C.wheelRR, wheelSpeedKmh(rr));
+        const fl = u16(2);
+        if (fl >= 0) grid.set(row, C.wheelFL, wheelSpeedKmh(fl));
+        const fr = u16(0);
+        if (fr >= 0) grid.set(row, C.wheelFR, wheelSpeedKmh(fr));
         return;
       }
       case K_224: {

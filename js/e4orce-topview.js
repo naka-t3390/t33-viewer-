@@ -60,6 +60,7 @@ const CG_TRAIL_SAMPLE_INTERVAL_MS = 33;
 
 const COLORS = {
   tick: "#9E9E9E",
+  label: "#E0E0E0", // 四輪の数値(T33Colors.OnSurface)
   inner: "#FFB300", // 内輪(T33Colors.Amber)
   outer: "#7FD8FF", // 外輪(BAND_OUTER_BLUE)
   line: "#00E5FF", // 車体の線(T33Colors.Cyan)
@@ -498,6 +499,39 @@ function drawCenterOfGravity(ctx, state, cx, cy, ringRadius, tMs, cgTrail) {
 }
 
 /**
+ * 四輪の横に「その輪の速度」と「幾何から外れたぶん(スリップ)」を出す。
+ * 端末の `E4orceTopView.kt` の `drawTopLabels` と同じ内容・同じ置き方。
+ */
+function drawWheelLabels(ctx, state, cx, cy, ringRadius, width, height) {
+  const r = ringRadius * 1.02;
+  // 右パネルの枠は横長で低い(例: 385×166)。リング半径から決めると 8px まで縮んで
+  // 読めないので、枠の短い辺から決め、10px は下回らせない。
+  const fontSize = clamp(Math.min(width, height) * 0.075, 10, 14);
+  const lineHeight = fontSize * 1.25;
+  ctx.save();
+  ctx.font = `${fontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillStyle = COLORS.label;
+  for (const slot of [WHEEL_FL, WHEEL_FR, WHEEL_RL, WHEEL_RR]) {
+    const a = rad(wheelRingAngleDeg(slot));
+    const lines = [
+      `${state.wheelSpeedsKmh[slot].toFixed(1)} km/h`,
+      `${state.slipKmh[slot] >= 0 ? "+" : ""}${state.slipKmh[slot].toFixed(2)} km/h`,
+    ];
+    const boxW = Math.max(...lines.map((t) => ctx.measureText(t).width));
+    const boxH = lineHeight * lines.length;
+    // 中心から見て外へ逃がす。リングに重なると数字が読めない。
+    const anchorX = cx + r * Math.cos(a);
+    const anchorY = cy + r * Math.sin(a);
+    const x = clamp(Math.cos(a) < 0 ? anchorX - boxW : anchorX, 0, Math.max(0, width - boxW));
+    const y = clamp(Math.sin(a) < 0 ? anchorY - boxH : anchorY, 0, Math.max(0, height - boxH));
+    lines.forEach((t, i) => ctx.fillText(t, x, y + lineHeight * i));
+  }
+  ctx.restore();
+}
+
+/**
  * 俯瞰図を 1 枚描く。
  *
  * @param {CanvasRenderingContext2D} ctx
@@ -518,4 +552,5 @@ export function drawTopView(ctx, width, height, state, tMs, cgTrail) {
   drawWheelArcs(ctx, state, cx, cy, ringRadius);
   drawTopCar(ctx, state, cx, cy, pxPerM);
   drawCenterOfGravity(ctx, state, cx, cy, ringRadius, tMs, cgTrail);
+  drawWheelLabels(ctx, state, cx, cy, ringRadius, width, height);
 }

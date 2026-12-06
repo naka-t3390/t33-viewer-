@@ -215,17 +215,30 @@ test("容量を超える長い走行でも伸ばして読める(16,384 行 = 819
   assert.equal(s.shift, 1); // R
 });
 
-test("四輪速は 289(前) と 28A(後) から FL/FR/RL/RR の順で入る", () => {
-  // 289: b2-3=FL, b4-5=FR / 28A: b0-1=RR, b2-3=RL
+test("四輪速は 28A(前) と 289(後) から FL/FR/RL/RR の順で入る", () => {
+  // 28A: b0-1=FR, b2-3=FL / 289: b2-3=RL, b4-5=RR
+  // **前後は 2026-12-06 に入れ替えた**(それまで逆に読んでいた)。
   const grid = gridOf([
-    raw(START, "289", "0000" + "1C34" + "1C34" + "0000"), // FL/FR = 7220 → 40.07km/h
-    raw(START, "28A", "1388" + "1388" + "00000000"), // RR/RL = 5000 → 27.75km/h
+    raw(START, "28A", "1C34" + "1C34" + "00000000"), // FR/FL = 7220 → 40.07km/h
+    raw(START, "289", "0000" + "1388" + "1388" + "0000"), // RL/RR = 5000 → 27.75km/h
   ]);
   const w = sampleCockpitAt(grid, 0).wheelKmh;
   assert.ok(Math.abs(w[0] - 40.07) < 0.05, `FL got ${w[0]}`);
   assert.ok(Math.abs(w[1] - 40.07) < 0.05, `FR got ${w[1]}`);
   assert.ok(Math.abs(w[2] - 27.75) < 0.05, `RL got ${w[2]}`);
   assert.ok(Math.abs(w[3] - 27.75) < 0.05, `RR got ${w[3]}`);
+});
+
+test("旋回中は同じ側なら前輪のほうが速い(前後の取り違えを戻さない)", () => {
+  // 左旋回の実測(2026-12-05 12:10:24 の t=102.5s)。28A=前輪が速い側。
+  const grid = gridOf([
+    raw(START, "28A", "0C1E" + "0968" + "00000000"), // FR 17.20 / FL 13.42 km/h
+    raw(START, "289", "0000" + "0857" + "0B16" + "0000"), // RL 11.86 / RR 15.75 km/h
+  ]);
+  const w = sampleCockpitAt(grid, 0).wheelKmh;
+  assert.ok(w[0] > w[2], `FL ${w[0]} は RL ${w[2]} より速いはず`);
+  assert.ok(w[1] > w[3], `FR ${w[1]} は RR ${w[3]} より速いはず`);
+  assert.ok(w[0] < w[1], "左旋回なので左が内輪(遅い)");
 });
 
 test("車速(29A)・電圧/電流(1DB)・発電回転(191)・温度(50F/4B0)・負荷(41A)を拾う", () => {

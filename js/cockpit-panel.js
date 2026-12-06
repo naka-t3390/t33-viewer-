@@ -58,11 +58,6 @@ const HTML = `
   </div>
 </div>
 
-<div class="cp-chassis">
-  <img src="img/t33_chassis_cutaway.webp" alt="T33 のカットアウェイ図" data-cp="chassis">
-  <canvas data-cp="flow"></canvas>
-</div>
-
 <div class="cp-card cp-left">
   <div class="cp-chips">
     <div class="cp-chip"><span class="cp-k">水温</span><span class="cp-chip-v" data-cp="coolant">--</span></div>
@@ -70,6 +65,14 @@ const HTML = `
     <div class="cp-chip"><span class="cp-k">吸気</span><span class="cp-chip-v" data-cp="intake">--</span></div>
     <div class="cp-chip"><span class="cp-k">負荷</span><span class="cp-chip-v" data-cp="load">--</span></div>
   </div>
+</div>
+
+<div class="cp-chassis">
+  <img src="img/t33_chassis_cutaway.webp" alt="T33 のカットアウェイ図" data-cp="chassis">
+  <canvas data-cp="flow"></canvas>
+</div>
+
+<div class="cp-card cp-left">
   <div class="cp-split-bar"><i data-cp="splitbar"></i></div>
   <div class="cp-split" data-cp="split">前 0% : 後 0%</div>
 </div>
