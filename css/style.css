@@ -70,15 +70,15 @@ button:disabled { opacity:.5; cursor:default; }
 .warn { color:#f59e0b; padding:0 16px; font-size:.85rem; }
 
 
-/* 中段: 左=動画(16:9固定) / 右=グラフ。動画は高さ基準で 16:9 を保ち、
-   幅を変えても動画のサイズ・比率は変わらない(余った横幅はグラフ、余った縦は地図が吸収)。 */
-.mid { display:grid; grid-template-columns:auto 1fr; gap:12px; padding:8px 12px; align-items:start; flex:0 0 auto; }
-/* 動画: 高さ(vh)を基準に幅を 16:9 で算出。要素自体が 16:9 なので黒帯(レターボックス)は出ない。
-   狭すぎる画面でだけ max-width で頭打ちにする(その場合のみ contain が働く)。 */
-video { height:42vh; aspect-ratio:16/9; width:auto; max-width:100%; background:#000;
-        border-radius:8px; object-fit:contain; }
-canvas#graph { width:100%; height:42vh; display:block; background:var(--card-bg);
-               border:1px solid var(--border); border-radius:8px; cursor:crosshair; }
+/* 上段: 動画。左の列の幅いっぱいを 16:9 で使う(2026-12-13 に動画を主役へ)。
+   ただし地図に最低 240px を残す高さまでで止め、そこで頭打ちになったら幅を縮めて中央に寄せる。
+   要素自体を 16:9 に保つので、黒帯(レターボックス)は出ない。
+   --video-max-h = 画面の高さ − ヘッダ(58) − 地図の最低高さ(240) − 上下の余白(8+8+8+12)。 */
+.mid { --video-max-h: calc(100vh - 58px - 240px - 36px);
+       display:flex; justify-content:center; padding:8px 12px; flex:0 0 auto; }
+video { display:block; aspect-ratio:16/9; height:auto;
+        width:min(100%, calc(var(--video-max-h) * 16 / 9));
+        background:#000; border-radius:8px; object-fit:contain; }
 
 /* 下段: 全幅マップ。残りの縦スペースを flex で吸収し、ウィンドウ変化は地図が受け持つ。 */
 #map { position:relative; flex:1 1 0; margin:8px 12px 12px; background:var(--card-bg); border:1px solid var(--border); border-radius:8px;
@@ -105,9 +105,7 @@ canvas#graph { width:100%; height:42vh; display:block; background:var(--card-bg)
   /* 狭い画面は縦積み + スクロール。動画は幅基準の 16:9、地図は固定高に戻す。 */
   .layout { height:auto; }
   .main { display:block; }
-  .mid { grid-template-columns:1fr; }
-  video { height:auto; width:100%; }
-  canvas#graph { height:240px; }
+  video { width:100%; }
   #map { flex:none; height:40vh; }
 }
 
@@ -147,17 +145,14 @@ canvas#graph { width:100%; height:42vh; display:block; background:var(--card-bg)
 /* ─────────────────────────────────────────────────────────────
    端末(KYV46)縦型記録画面の再現パネル。
 
-   `.mid` の右枠(グラフと同じ場所)に入り、ヘッダのボタンでグラフと入れ替わる。
+   動画と地図の右に常に出す(グラフモードは 2026-12-13 に廃止)。
    端末画面の再現なので**配色は暗色で固定**し、ライト/ダークテーマには追従させない。
    ───────────────────────────────────────────────────────────── */
 
-/* `canvas#graph` の display:block は `.hidden` より詳細度が高いので、
-   入れ替えのために同じ詳細度で打ち消す(これが無いとグラフが消えない)。 */
-canvas#graph.hidden { display: none; }
-/* 端末画面も同じ理由(.cockpit-panel が display:flex を持つ)で打ち消しが要る。 */
+/* .cockpit-panel が display:flex を持つので、隠すときは同じ詳細度で打ち消す。 */
 #cockpit.hidden { display: none; }
 
-/* 左に[動画＋グラフ / 地図]、右に端末画面。端末画面は**画面の縦いっぱい**を使う。 */
+/* 左に[動画 / 地図]、右に端末画面。端末画面は**画面の縦いっぱい**を使う。 */
 .stage { display: flex; gap: 0; flex: 1 1 0; min-height: 0; }
 .stage-left { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
 #cockpit {
@@ -170,9 +165,6 @@ canvas#graph.hidden { display: none; }
   /* 文字の基準は JS(resize)が枠の幅から決める。ここは読み込み前の保険。 */
   font-size: 12px;
 }
-/* 端末画面を出している間は、空いたグラフの枠のぶん動画を広げる。 */
-body.cockpit-on .mid { grid-template-columns: 1fr; }
-body.cockpit-on video { width: 100%; height: auto; max-width: calc(46vh * 16 / 9); }
 
 .cockpit-panel {
   --cp-bg: #000;
@@ -299,13 +291,10 @@ body.cockpit-on video { width: 100%; height: auto; max-width: calc(46vh * 16 / 9
 }
 .cockpit-panel .cp-waiting.cp-on { display: flex; }
 
-/* ヘッダのトグル。グラフ表示中は既定の見た目、端末画面表示中は強調する。 */
-#cockpit-toggle.active { background: var(--active-bg); border-color: var(--active-border); color: var(--active-text); }
 
 @media (max-width: 760px) {
   /* 狭い画面では縦積みになる。高さで決めると細くて読めないので幅で決める
      (スマホは縦にスクロールできるので、縦に長いぶんは問題にならない)。 */
   .stage { display: block; }
   #cockpit { width: min(100%, 360px); height: auto; margin: 8px auto 12px; }
-  body.cockpit-on video { max-width: 100%; }
 }

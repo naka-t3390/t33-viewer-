@@ -4,7 +4,7 @@ import { initAuth, signIn, onTokenExpired, getToken, isGranted, silentSignIn, on
 import { findFolderId, listChildren, downloadText, downloadBlobUrl, downloadCanSignals } from "./drive.js";
 import { correctTrack } from "./dead-reckoning.js";
 import { selectDateFolders, partitionDateChildren, groupSessions, buildViewModel, parseSegmentedMeta, buildSegmentPlaylist, csvDurationSec, filterSessionsByDuration } from "./parse.js";
-import { renderViewer, initCockpitToggle } from "./viewer.js";
+import { renderViewer, initCockpit } from "./viewer.js";
 import { buildMediaUrl } from "./media-range.js";
 import { buildPlayback } from "./playback.js";
 import { createSessionPanel } from "./panel.js";
@@ -171,7 +171,6 @@ async function correctTrackInBackground(s, model, viewer, seq) {
   try {
     const signals = await downloadCanSignals(s.can, model.startMs);
     if (seq !== opSeq) return; // その間に別のセッションへ切り替わった
-    viewer.setMotorTorque(signals);
     // 端末画面パネルの値(20Hz グリッド)。同じ 1 パスで作られているので追加のダウンロードは無い。
     viewer.setCockpit(signals.cockpit);
     if (canCorrectTrack) {
@@ -204,13 +203,17 @@ function wire() {
   panel = createSessionPanel({
     listEl: document.getElementById("panel-list"),
     loadSessions: (d) => fetchSessionsForDate(d).catch((e) => { setError(String(e.message || e)); return []; }),
-    onSelect: (s) => { openSession(s); },
+    onSelect: (s, { byUser } = {}) => {
+      // 利用者が選んだら一覧を閉じ、動画に横幅を渡す(☰ 記録 でいつでも開き直せる)。
+      if (byUser) document.getElementById("panel").classList.add("closed");
+      openSession(s);
+    },
   });
   document.getElementById("panel-toggle").addEventListener("click", () => {
     document.getElementById("panel").classList.toggle("closed");
   });
-  // 右枠(グラフ ⇄ 端末画面)の切り替え。前回の選択を復元する。
-  initCockpitToggle();
+  // 端末画面は常に表示する(グラフモードは 2026-12-13 に廃止)。
+  initCockpit();
 }
 
 // 一度許可済みなら、ページを開いただけで無操作の再認証を試す。

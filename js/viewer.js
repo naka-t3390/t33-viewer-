@@ -1,6 +1,6 @@
 import { getThemeColors, onThemeChange } from "./theme.js";
 import { segmentAtGlobalTime } from "./parse.js";
-import { computeTimeDomain } from "./timeline.js";
+import { createFollowHold } from "./follow-hold.js";
 import {
   decideVideoError, retryDelayMs,
   RETRY_SAME, SKIP_SEGMENT,
@@ -8,7 +8,7 @@ import {
 import { createSessionLifecycle } from "./lifecycle.js";
 import { headingAt, distanceMeters, nearestPassTime } from "./geo.js";
 import { trackToFeatures } from "./dead-reckoning.js";
-import { downsampleTorque, sampleCockpitAt } from "./can-signals.js";
+import { sampleCockpitAt } from "./can-signals.js";
 import { createCockpitPanel } from "./cockpit-panel.js";
 
 // 非SW フォールバック時の blob URL。次セグメント読込・セッション切替の前に解放する。
@@ -62,63 +62,29 @@ const lifecycle = createSessionLifecycle({
 });
 
 // ─── 端末画面(縦型)パネル ───
-// `.mid` の右枠をグラフと入れ替えて出す(2026-11-28 の所有者指定)。パネルの DOM は
+// 動画の右に常に出す(2026-12-13 にグラフモードを廃止)。パネルの DOM は
 // セッションをまたいで使い回し、セッション切替では reset() だけ呼ぶ。
-const COCKPIT_STORAGE_KEY = "t33_viewer_right_pane";
 let cockpitPanel = null;
-/** 枠の寸法が変わったときに呼ぶ再計算(最新のセッションの fit)。 */
-let currentFit = null;
 
 function cockpitEl() {
   return document.getElementById("cockpit");
 }
 
-/** 端末画面を表示しているか。 */
+/** 端末画面を表示しているか(幅の狭い画面などで隠れている間は描かない)。 */
 export function isCockpitVisible() {
   const el = cockpitEl();
   return Boolean(el) && !el.classList.contains("hidden");
 }
 
-function applyRightPane(showCockpit) {
-  const cockpit = cockpitEl();
-  const graph = document.getElementById("graph");
-  const btn = document.getElementById("cockpit-toggle");
-  if (!cockpit || !graph) return;
-  cockpit.classList.toggle("hidden", !showCockpit);
-  graph.classList.toggle("hidden", showCockpit);
-  // 端末画面を出している間だけ効く見た目(動画を広げる)を CSS 側へ伝える。
-  document.body.classList.toggle("cockpit-on", showCockpit);
-  if (btn) {
-    btn.classList.toggle("active", showCockpit);
-    btn.textContent = showCockpit ? "グラフ" : "端末画面";
-    btn.title = showCockpit ? "右枠をグラフに戻す" : "右枠を端末画面にする";
-  }
-  if (showCockpit && cockpitPanel) cockpitPanel.resize();
-  // 枠の高さが変わるので、グラフ側の canvas と地図も作り直す。
-  if (currentFit) currentFit();
-}
-
-/**
- * 右枠の切り替えボタンを 1 度だけ結線する。選択は localStorage に残す。
- */
-export function initCockpitToggle() {
-  const btn = document.getElementById("cockpit-toggle");
-  // セッションを開く前に切り替えても空の箱にならないよう、先に組み立てておく。
+/** 端末画面を 1 度だけ組み立てる。セッションを開く前から空の箱にならないように先に作る。 */
+export function initCockpit() {
   const root = cockpitEl();
   if (root && !cockpitPanel) cockpitPanel = createCockpitPanel(root);
-  let saved = null;
-  try { saved = localStorage.getItem(COCKPIT_STORAGE_KEY); } catch { /* 使えなくても既定で動く */ }
-  applyRightPane(saved === "cockpit");
-  if (!btn) return;
-  btn.addEventListener("click", () => {
-    const next = !isCockpitVisible();
-    try { localStorage.setItem(COCKPIT_STORAGE_KEY, next ? "cockpit" : "graph"); } catch { /* 保存できなくても切替は効く */ }
-    applyRightPane(next);
-  });
+  if (cockpitPanel) cockpitPanel.resize();
 }
 
 export function renderViewer(model, playback) {
-  const { samples, graph, warnings } = model;
+  const { warnings } = model;
   // 表示中の軌跡。生の GPS で始まり、CAN による補正が済めば差し替わる(setCorrection)。
   let track = model.track;
   const video = document.getElementById("video");
@@ -209,16 +175,6 @@ export function renderViewer(model, playback) {
     if (next < baseOffsets.length && baseOffsets[next] == null && Number.isFinite(video.duration)) {
       const cur = baseOffsets[currentSeg] == null ? 0 : baseOffsets[currentSeg];
       baseOffsets[next] = cur + video.duration;
-    }
-    // 実測 duration で動画全体の終端を伸ばす。最終セグメントの長さは
-    // ここに来るまで判らないので、判った時点でグラフ横軸を引き直す。
-    if (Number.isFinite(video.duration)) {
-      const cur = baseOffsets[currentSeg] == null ? 0 : baseOffsets[currentSeg];
-      const end = cur + video.duration;
-      if (knownVideoEnd == null || end > knownVideoEnd) {
-        knownVideoEnd = end;
-        if (refreshDomain()) draw(globalTime());
-      }
     }
     if (pendingSeek != null) { try { video.currentTime = pendingSeek; } catch { /* 範囲外は無視 */ } pendingSeek = null; }
     if (pendingAutoplay) {
@@ -382,7 +338,6 @@ export function renderViewer(model, playback) {
       if (src) src.setData(trackData());
       lastAppliedJ = null; // ヘッドアップの追従を取り直す
       lastAppliedBearing = null;
-      refreshDomain(); // 補正経路が GPS より長く続けば、横軸も伸ばす
     }
     lmap.on("load", updateTrackLayer);
     lmap.on("style.load", updateTrackLayer);
@@ -402,6 +357,11 @@ export function renderViewer(model, playback) {
     // 現在の縮尺を常に維持する(ノースアップ⇔ヘッドアップで縮尺を共有)。
     let lastAppliedJ = null;
     let lastAppliedBearing = null;
+    // 利用者が地図をドラッグして周りを見ている間と、離してから3秒間は追従しない。
+    // dragstart/dragend は利用者の操作でだけ出る(jumpTo や fitBounds では出ない)。
+    const followHold = createFollowHold();
+    lmap.on("dragstart", () => followHold.dragStart());
+    lmap.on("dragend", () => followHold.dragEnd(performance.now()));
 
     const isVideoPlaying = () => !!(video && !video.paused && !video.ended);
 
@@ -433,6 +393,13 @@ export function renderViewer(model, playback) {
     // update() から毎フレーム呼ばれる。ヘッドアップ時は常時追従+回転、
     // ノースアップ時は動画再生中のみ自車を中央に置いてスクロールする。
     applyMapView = (t) => {
+      const now = performance.now();
+      if (followHold.isHeld(now)) return;
+      if (followHold.takeResumed(now)) {
+        // 同じ地点のままでも、ずらされた地図を中央へ戻す。
+        lastAppliedJ = null;
+        lastAppliedBearing = null;
+      }
       if (headUp) {
         applyHeadUp(t);
       } else if (followDuringPlay && isVideoPlaying()) {
@@ -440,11 +407,13 @@ export function renderViewer(model, playback) {
       }
     };
     onVideoPlay = () => {
+      followHold.clear();
       followDuringPlay = true;
       lastAppliedJ = null; // 再生開始直後に必ず現在位置を中央へ寄せる
       applyMapView(globalTime());
     };
     onSeek = () => {
+      followHold.clear();
       followDuringPlay = true;
       lastAppliedJ = null;
     };
@@ -478,11 +447,13 @@ export function renderViewer(model, playback) {
     // 全体を表示: こちらだけが縮尺を変える(北を上に戻して軌跡全体へフィット)。
     // 再生中でも全体を見渡せるよう追従を一時解除する(再度再生/シーク/進行方向を上 で復帰)。
     fitBtn.addEventListener("click", () => {
+      followHold.clear();
       followDuringPlay = false;
       toNorthUp();
       lmap.fitBounds(bounds, { padding: 24 });
     });
     headBtn.addEventListener("click", () => {
+      followHold.clear();
       if (headUp) { toNorthUp(); return; }
       followDuringPlay = true;
       headUp = true;
@@ -517,47 +488,6 @@ export function renderViewer(model, playback) {
     mapEl.classList.add("nomap");
   }
 
-  // グラフ（左軸: 速度=青, 右軸: 前トルク=緑・後トルク=紫）
-  const cv = document.getElementById("graph");
-  const PAD = { l: 46, r: 54, t: 26, b: 22 };
-  const plot = () => ({ x: PAD.l, y: PAD.t, w: cv.width - PAD.l - PAD.r, h: cv.height - PAD.t - PAD.b });
-  // 横軸は CSV(OBD) ではなく「動画全体」を基準にする。OBD が動画より早く止まった
-  // セッションでも軸が途中で切れず、再生位置カーソルが軸外へ出ない。
-  // knownVideoEnd は loadedmetadata で実測できた「base + duration」の最大値。
-  let knownVideoEnd = null;
-  // baseOffsets は再生に伴って確定していく（メタ無しフォールバック）ので、
-  // 軸の算出には元の segments ではなく最新の baseOffsets を渡す。
-  const domainSegments = () => segments.map((s, i) => ({ baseOffsetSec: baseOffsets[i], size: s.size }));
-  let { tMin, tMax } = computeTimeDomain({ samples, track, segments: domainSegments(), knownEndSec: null });
-  // 実測で終端が伸びたら軸を更新する（最終セグメントは再生するまで長さが判らない）。
-  function refreshDomain() {
-    const d = computeTimeDomain({ samples, track, segments: domainSegments(), knownEndSec: knownVideoEnd });
-    if (d.tMin === tMin && d.tMax === tMax) return false;
-    tMin = d.tMin; tMax = d.tMax;
-    return true;
-  }
-  const vmax = (key) => Math.max(1, ...graph.map((s) => s[key] || 0));
-  const niceMax = (v) => {
-    if (v <= 0) return 1;
-    const p = Math.pow(10, Math.floor(Math.log10(v)));
-    const n = v / p;
-    const m = n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10;
-    return m * p;
-  };
-  const speedAxis = niceMax(vmax("speed"));
-  // 前後モータートルク(CAN 1D4 / 1BC)。裏で読み込まれ次第 setMotorTorque で流し込む。
-  let frontTorqueSeries = [];
-  let rearTorqueSeries = [];
-  let torqueAxis = 100;
-  function setMotorTorque({ frontTorque = [], rearTorque = [] } = {}) {
-    frontTorqueSeries = downsampleTorque(frontTorque, 0.2);
-    rearTorqueSeries = downsampleTorque(rearTorque, 0.2);
-    let maxAbs = 50;
-    for (const p of frontTorqueSeries) { const a = Math.abs(p.nm); if (a > maxAbs) maxAbs = a; }
-    for (const p of rearTorqueSeries) { const a = Math.abs(p.nm); if (a > maxAbs) maxAbs = a; }
-    torqueAxis = niceMax(maxAbs);
-    draw(globalTime());
-  }
   // 端末画面パネル用の 20Hz グリッド。CAN を読み終わってから流し込まれる。
   let cockpitGrid = null;
   function setCockpit(grid) {
@@ -566,95 +496,15 @@ export function renderViewer(model, playback) {
       cockpitPanel.update(sampleCockpitAt(cockpitGrid, globalTime()), globalTime());
     }
   }
-  const mmss = (s) => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
-  const xAt = (t, P) => P.x + (t - tMin) / ((tMax - tMin) || 1) * P.w;
-
-  function drawFrame(P) {
-    const ctx = cv.getContext("2d");
-    const colors = getThemeColors();
-    ctx.font = "11px -apple-system,'Hiragino Sans',sans-serif";
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = colors.grid;
-    for (let i = 0; i <= 4; i++) { const y = P.y + P.h * i / 4; ctx.beginPath(); ctx.moveTo(P.x, y); ctx.lineTo(P.x + P.w, y); ctx.stroke(); }
-    // トルク 0 Nm の基準線(中央)をわずかに強調する
-    ctx.save();
-    ctx.strokeStyle = colors.textMuted;
-    ctx.globalAlpha = 0.35;
-    ctx.setLineDash([4, 4]);
-    const yZero = P.y + P.h / 2;
-    ctx.beginPath(); ctx.moveTo(P.x, yZero); ctx.lineTo(P.x + P.w, yZero); ctx.stroke();
-    ctx.restore();
-    ctx.fillStyle = colors.textMuted; ctx.textAlign = "center"; ctx.textBaseline = "top";
-    for (let i = 0; i <= 4; i++) {
-      const t = tMin + (tMax - tMin) * i / 4, x = P.x + P.w * i / 4;
-      ctx.strokeStyle = colors.grid; ctx.beginPath(); ctx.moveTo(x, P.y); ctx.lineTo(x, P.y + P.h); ctx.stroke();
-      ctx.fillText(mmss(t), x, P.y + P.h + 4);
-    }
-    // 左軸: 速度 (km/h)
-    ctx.fillStyle = colors.speed; ctx.textAlign = "right"; ctx.textBaseline = "middle";
-    for (let i = 0; i <= 2; i++) { const y = P.y + P.h - P.h * i / 2; ctx.fillText(String(Math.round(speedAxis * i / 2)), P.x - 6, y); }
-    // 右軸: 前後モータートルク (-torqueAxis 〜 +torqueAxis Nm)
-    ctx.fillStyle = colors.frontTorque; ctx.textAlign = "left";
-    ctx.fillText(`+${Math.round(torqueAxis)}`, P.x + P.w + 6, P.y);
-    ctx.fillText("0", P.x + P.w + 6, P.y + P.h / 2);
-    ctx.fillText(`-${Math.round(torqueAxis)}`, P.x + P.w + 6, P.y + P.h);
-    // 凡例
-    ctx.textBaseline = "middle"; ctx.textAlign = "left";
-    ctx.fillStyle = colors.speed; ctx.fillRect(P.x, 12, 14, 3); ctx.fillText("速度 (km/h)", P.x + 18, 13);
-    ctx.fillStyle = colors.frontTorque; ctx.fillRect(P.x + 102, 12, 14, 3); ctx.fillText("前トルク (Nm)", P.x + 120, 13);
-    ctx.fillStyle = colors.rearTorque; ctx.fillRect(P.x + 216, 12, 14, 3); ctx.fillText("後トルク (Nm)", P.x + 234, 13);
-  }
-  function line(key, max, color, P) {
-    const ctx = cv.getContext("2d");
-    ctx.strokeStyle = color; ctx.lineWidth = 1.4; ctx.beginPath(); let started = false;
-    for (const s of graph) {
-      if (s[key] == null) { started = false; continue; }
-      const x = xAt(s.t, P), y = P.y + P.h - (s[key] / max) * P.h;
-      if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-  }
-  function torqueLine(series, maxAbs, color, P) {
-    if (!series.length) return;
-    const ctx = cv.getContext("2d");
-    const yMid = P.y + P.h / 2;
-    const halfH = P.h / 2;
-    ctx.strokeStyle = color; ctx.lineWidth = 1.3; ctx.beginPath();
-    let prevT = null;
-    for (const p of series) {
-      const x = xAt(p.t, P);
-      const y = yMid - (p.nm / maxAbs) * halfH;
-      if (prevT == null || p.t - prevT > 2.0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-      prevT = p.t;
-    }
-    ctx.stroke();
-  }
-  function draw(t) {
-    const ctx = cv.getContext("2d"); ctx.clearRect(0, 0, cv.width, cv.height);
-    const P = plot();
-    const colors = getThemeColors();
-    drawFrame(P);
-    line("speed", speedAxis, colors.speed, P);
-    torqueLine(frontTorqueSeries, torqueAxis, colors.frontTorque, P);
-    torqueLine(rearTorqueSeries, torqueAxis, colors.rearTorque, P);
-    const x = xAt(t, P);
-    ctx.strokeStyle = colors.cursor; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, P.y); ctx.lineTo(x, P.y + P.h); ctx.stroke();
-  }
   currentThemeCallback = (colors) => {
     if (lmap) {
       lmap.setStyle(colors.mapStyle);
     }
-    draw(globalTime());
   };
   function fit() {
-    cv.width = cv.clientWidth;
-    cv.height = cv.clientHeight;
     if (lmap) lmap.resize();
     if (cockpitPanel) cockpitPanel.resize();
-    draw(globalTime());
   }
-  currentFit = fit; // 右枠の切り替えでもこの世代の fit を呼べるようにする
 
   function update() {
     const t = globalTime();
@@ -664,15 +514,14 @@ export function renderViewer(model, playback) {
     }
     applyMapView(t); // ヘッドアップ時または動画再生中は自車を中央へ追従
     // 端末画面は表示しているときだけ描く(隠れている間は CPU を使わない)。
-    // 地図のマーカーとグラフのカーソルと同じ t を渡すので、必ず同じ時刻を指す。
+    // 地図のマーカーと同じ t を渡すので、必ず同じ時刻を指す。
     if (cockpitPanel && isCockpitVisible()) {
       cockpitPanel.update(sampleCockpitAt(cockpitGrid, t), t);
     }
-    draw(t);
     // 再スケジュールは lifecycle.restartLoop が一元管理する(多重ループ防止)。
   }
 
-  // グローバル時刻(秒)へ移動する。グラフのクリックと地図のクリックが共用する。
+  // グローバル時刻(秒)へ移動する。地図のクリックから呼ばれる。
   // 再生状態は変えない ―― 再生中なら移動先から再生が続き、一時停止中は止まったまま。
   function seekToGlobal(target) {
     onSeek();
@@ -686,18 +535,11 @@ export function renderViewer(model, playback) {
     video.currentTime = target; // 単一セグメント（従来動作）
   }
 
-  cv.onclick = (e) => {
-    const r = cv.getBoundingClientRect(), P = plot();
-    const frac = (e.clientX - r.left - P.x) / (P.w || 1);
-    const cl = Math.min(1, Math.max(0, frac));
-    seekToGlobal(tMin + cl * (tMax - tMin)); // クリック位置のグローバル時刻（秒）
-  };
-
   lifecycle.bindResize(fit); // window への登録は1度だけ。常に最新の fit を呼ぶ
   fit();
 
   lifecycle.restartLoop(update); // 前回セッションのループを止めてから開始する
-  // seekToGlobal は本番ではグラフ/地図のクリックから呼ばれる。外へも出しておくと、
+  // seekToGlobal は本番では地図のクリックから呼ばれる。外へも出しておくと、
   // 開発ハーネスが動画要素を直接触らずに(= currentSeg を壊さずに)時刻を指定できる。
-  return { setCorrection, setMotorTorque, setCockpit, seekToGlobal };
+  return { setCorrection, setCockpit, seekToGlobal };
 }

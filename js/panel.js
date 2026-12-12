@@ -2,6 +2,12 @@
 // Drive アクセスは持たず、loadSessions コールバック経由(遅延読み込み+ここでキャッシュ)。
 import { sessionCardMeta } from "./parse.js";
 
+/**
+ * @param {object} opts
+ * @param {(s: object, how: { byUser: boolean }) => void} opts.onSelect
+ *   セッションが選ばれたとき。byUser は利用者がカードを押したときだけ true
+ *   (日付を開いたときの先頭の自動選択は false)。呼び出し側はこれを見て一覧を閉じる。
+ */
 export function createSessionPanel({ listEl, loadSessions, onSelect }) {
   const cache = new Map();       // dateId -> Session[]
   const sessionsBox = new Map(); // dateId -> カード挿入先 DOM
@@ -45,7 +51,7 @@ export function createSessionPanel({ listEl, loadSessions, onSelect }) {
       btn.dataset.stem = s.stem;
       btn.textContent = cardLabel(sessionCardMeta(s, durations.get(s.stem) ?? null));
       if (s.stem === selectedStem) btn.classList.add("active");
-      btn.addEventListener("click", () => { markSelected(s.stem); onSelect(s); });
+      btn.addEventListener("click", () => { markSelected(s.stem); onSelect(s, { byUser: true }); });
       box.appendChild(btn);
     }
   }
@@ -63,7 +69,7 @@ export function createSessionPanel({ listEl, loadSessions, onSelect }) {
     }
     if (autoSelectFirst && sessions.length > 0) {
       markSelected(sessions[0].stem);
-      onSelect(sessions[0]);
+      onSelect(sessions[0], { byUser: false });
     }
     return sessions;
   }

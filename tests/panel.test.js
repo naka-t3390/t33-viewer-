@@ -12,7 +12,9 @@ function makeEl(tag) {
     _classes: new Set(),
     _text: "",
     appendChild(c) { el.children.push(c); return c; },
-    addEventListener() {},
+    _listeners: {},
+    addEventListener(type, fn) { (el._listeners[type] ||= []).push(fn); },
+    click() { for (const fn of el._listeners.click || []) fn(); },
     querySelector(sel) { return el.querySelectorAll(sel)[0] ?? null; },
     querySelectorAll(sel) {
       // 使うのは `.session-card` と `.session-card[data-stem="..."]` の2形だけ。
@@ -97,4 +99,30 @@ test("panel: 記録時間が判らない(null)なら長さを出さない", asyn
   await panel.expandDate(DATE);
   panel.setDuration("t33_20260815_143450", null);
   assert.equal(labelOf(listEl, "t33_20260815_143450"), "14:34:50 🎬");
+});
+
+// 一覧を閉じるかは呼び出し側が byUser で決める。利用者の選択と自動選択を区別できること。
+function setupWithLog() {
+  const listEl = makeEl("div");
+  const picks = [];
+  const panel = createSessionPanel({
+    listEl,
+    loadSessions: async () => SESSIONS,
+    onSelect: (s, how) => picks.push({ stem: s.stem, ...how }),
+  });
+  panel.setDates([DATE]);
+  return { listEl, panel, picks };
+}
+
+test("panel: カードを押した選択は byUser=true で知らせる", async () => {
+  const { listEl, panel, picks } = setupWithLog();
+  await panel.expandDate(DATE);
+  listEl.querySelector('.session-card[data-stem="t33_20260815_144958"]').click();
+  assert.deepEqual(picks, [{ stem: "t33_20260815_144958", byUser: true }]);
+});
+
+test("panel: 日付を開いたときの先頭の自動選択は byUser=false", async () => {
+  const { panel, picks } = setupWithLog();
+  await panel.expandDate(DATE, { autoSelectFirst: true });
+  assert.deepEqual(picks, [{ stem: "t33_20260815_143450", byUser: false }]);
 });

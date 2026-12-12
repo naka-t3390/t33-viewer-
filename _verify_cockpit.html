@@ -22,7 +22,6 @@
 <body>
 <header>
   <h1>端末画面パネルの照合</h1>
-  <button id="cockpit-toggle" type="button" title="右枠をグラフと端末画面で切り替える">端末画面</button>
   <span id="status"></span>
 </header>
 
@@ -44,11 +43,10 @@
   <div class="stage-left">
     <div class="mid">
       <video id="video" controls playsinline></video>
-      <canvas id="graph"></canvas>
     </div>
     <div id="map" class="nomap"></div>
   </div>
-  <div id="cockpit" class="hidden"></div>
+  <div id="cockpit"></div>
 </div>
 </div>
 </div>
@@ -64,7 +62,7 @@ import { initTheme } from "./js/theme.js";
 import { parseCanSignalsFromBuffer, COCKPIT_COLS } from "./js/can-signals.js";
 import { buildViewModel, parseSegmentedMeta, buildSegmentPlaylist } from "./js/parse.js";
 import { buildPlayback } from "./js/playback.js";
-import { renderViewer, initCockpitToggle } from "./js/viewer.js";
+import { renderViewer, initCockpit } from "./js/viewer.js";
 import { correctTrack } from "./js/dead-reckoning.js";
 
 const $ = (id) => document.getElementById(id);
@@ -77,7 +75,7 @@ let segments = [];
 const video = $("video");
 
 initTheme();
-initCockpitToggle();
+initCockpit();
 
 /** 最初に見つかった URL を返す。全部 404 なら null。 */
 async function firstAvailable(urls) {
@@ -129,7 +127,6 @@ async function load() {
   const signals = await parseCanSignalsFromBuffer(buf, model.startMs);
   const parsed = performance.now();
   grid = signals.cockpit;
-  viewer.setMotorTorque(signals);
   viewer.setCockpit(grid);
   if (model.track.length >= 2) {
     const corrected = correctTrack(model.track, signals);
