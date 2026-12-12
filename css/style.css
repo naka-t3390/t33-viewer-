@@ -73,15 +73,19 @@ button:disabled { opacity:.5; cursor:default; }
 /* 上段: 動画。左の列の幅いっぱいを 16:9 で使う(2026-12-13 に動画を主役へ)。
    ただし地図に最低 240px を残す高さまでで止め、そこで頭打ちになったら幅を縮めて中央に寄せる。
    要素自体を 16:9 に保つので、黒帯(レターボックス)は出ない。
-   --video-max-h = 画面の高さ − ヘッダ(58) − 地図の最低高さ(240) − 上下の余白(8+8+8+12)。 */
-.mid { --video-max-h: calc(100vh - 58px - 240px - 36px);
-       display:flex; justify-content:center; padding:8px 12px; flex:0 0 auto; }
+   --video-max-h = 画面の高さ − ヘッダ(58) − 地図の最低高さ(240) − 上下の余白(8+8+8+12)。
+   --view-w は動画と地図で共有する横幅。高さで頭打ちになっても、地図が動画より広くならない。
+   変数は両方の親(.stage-left)に置く。 */
+.stage-left { --video-max-h: calc(100vh - 58px - 240px - 36px);
+              --view-w: min(100% - 24px, calc(var(--video-max-h) * 16 / 9)); }
+.mid { display:flex; justify-content:center; padding:8px 12px; flex:0 0 auto; }
 video { display:block; aspect-ratio:16/9; height:auto;
         width:min(100%, calc(var(--video-max-h) * 16 / 9));
+        max-width:100%;
         background:#000; border-radius:8px; object-fit:contain; }
 
 /* 下段: 全幅マップ。残りの縦スペースを flex で吸収し、ウィンドウ変化は地図が受け持つ。 */
-#map { position:relative; flex:1 1 0; margin:8px 12px 12px; background:var(--card-bg); border:1px solid var(--border); border-radius:8px;
+#map { position:relative; flex:1 1 0; box-sizing:border-box; width:var(--view-w); margin:8px auto 12px; background:var(--card-bg); border:1px solid var(--border); border-radius:8px;
        min-height:220px; overflow:hidden; }
 /* 右上のボタン群(全体を表示 / 進行方向を上)。地図の子ではないので回転の影響を受けない */
 #map .map-btns { position:absolute; top:8px; right:8px; z-index:1000; display:flex; flex-direction:column; gap:6px; align-items:flex-end; }
@@ -106,7 +110,7 @@ video { display:block; aspect-ratio:16/9; height:auto;
   .layout { height:auto; }
   .main { display:block; }
   video { width:100%; }
-  #map { flex:none; height:40vh; }
+  #map { flex:none; height:40vh; width:auto; margin:8px 12px 12px; }
 }
 
 .fit-btn { font:inherit; font-size:.85rem; padding:5px 10px; border-radius:8px; border:1px solid var(--border-accent); background:var(--btn-bg); color:var(--text); cursor:pointer; box-shadow:0 1px 3px rgba(0,0,0,.2); }
