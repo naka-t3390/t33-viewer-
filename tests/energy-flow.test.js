@@ -20,17 +20,17 @@ const sampleOf = (over = {}) => ({
 // ---- 流れの向きと強さ ----
 
 test("出力が小さいうちは流れていない扱い(ノイズで矢印がちらつかない)", () => {
-  assert.equal(flowFromKw(0.4).flow, FLOW_NONE);
-  assert.equal(flowFromKw(-0.4).flow, FLOW_NONE);
+  assert.equal(flowFromKw(0.9).flow, FLOW_NONE);
+  assert.equal(flowFromKw(-0.9).flow, FLOW_NONE);
   assert.equal(flowFromKw(NaN).flow, FLOW_NONE);
-  assert.equal(flowFromKw(0.6).flow, FLOW_DRIVE);
+  assert.equal(flowFromKw(1.1).flow, FLOW_DRIVE);
 });
 
 test("正が給電(電池→車輪)、負が回生(車輪→電池)", () => {
-  assert.equal(flowFromKw(45).flow, FLOW_DRIVE);
-  assert.equal(flowFromKw(-45).flow, FLOW_REGEN);
-  near(flowFromKw(-45).strength, 0.5, 1e-9, "45kW は半分");
-  assert.equal(flowFromKw(200).strength, 1, "90kW で振り切れたまま");
+  assert.equal(flowFromKw(90).flow, FLOW_DRIVE);
+  assert.equal(flowFromKw(-90).flow, FLOW_REGEN);
+  near(flowFromKw(-90).strength, 0.5, 1e-9, "90kW は半分");
+  assert.equal(flowFromKw(200).strength, 1, "180kW で振り切れたまま");
 });
 
 test("電池は SOC に比例して塗る。取れなければ null", () => {
@@ -84,7 +84,7 @@ test("発電はエンジン回転 100rpm 以上から(停止中のゼロ点ノ�
 test("前後モーターは トルク × |回転| ÷ 9549 の符号で向きが決まる", () => {
   const drive = energyFlowStateOf(sampleOf({ frontTorqueNm: 62.75, frontRpm: 2798.5 }));
   assert.equal(drive.front.flow, FLOW_DRIVE);
-  near(drive.front.strength, (62.75 * 2798.5) / 9549 / 90, 1e-9, "強さ");
+  near(drive.front.strength, (62.75 * 2798.5) / 9549 / 180, 1e-9, "強さ");
   const regen = energyFlowStateOf(sampleOf({ rearTorqueNm: -22, rearRpm: 2467.5 }));
   assert.equal(regen.rear.flow, FLOW_REGEN);
 });
@@ -98,15 +98,15 @@ test("後退(回転が負)でも向きはトルクの符号で決まる", () => 
 test("ブレーキランプは踏力があるとき、または強い回生のときに点く", () => {
   assert.equal(energyFlowStateOf(sampleOf({ brakeRaw: 0 })).brakeLight, false);
   assert.equal(energyFlowStateOf(sampleOf({ brakeRaw: 12 })).brakeLight, true);
-  // 回生 0.15 以上(= 13.5kW 以上)で点く
-  const weak = energyFlowStateOf(sampleOf({ frontTorqueNm: -5, frontRpm: 1000 })); // 0.52kW
+  // 回生 0.15 以上(= 27kW 以上)で点く
+  const weak = energyFlowStateOf(sampleOf({ frontTorqueNm: -80, frontRpm: 3000 })); // 25.1kW
   assert.equal(weak.brakeLight, false);
-  const strong = energyFlowStateOf(sampleOf({ frontTorqueNm: -60, frontRpm: 3000 })); // 18.9kW
+  const strong = energyFlowStateOf(sampleOf({ frontTorqueNm: -120, frontRpm: 3000 })); // 37.7kW
   assert.equal(strong.brakeLight, true);
 });
 
 test("ブレーキ踏力が取れていなくても強い回生だけで点く", () => {
-  const s = energyFlowStateOf(sampleOf({ brakeRaw: NaN, rearTorqueNm: -60, rearRpm: 3000 }));
+  const s = energyFlowStateOf(sampleOf({ brakeRaw: NaN, rearTorqueNm: -120, rearRpm: 3000 }));
   assert.equal(s.brakeLight, true);
 });
 

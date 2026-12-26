@@ -44,9 +44,9 @@ const EDGE_FADE = 18;
 /** トルク(Nm)×回転数(rpm)÷9549 = 出力(kW)。 */
 const NM_RPM_PER_KW = 9549;
 /** 矢印が最大になる出力(kW)。 */
-const FULL_MOTOR_KW = 90;
+const FULL_MOTOR_KW = 180;
 /** これ未満は流れていない扱い(ノイズで矢印がちらつかないように)。 */
-const MIN_FLOW_KW = 0.5;
+const MIN_FLOW_KW = 1.0;
 /**
  * 発電中とみなすエンジン回転数の下限(rpm)。
  * EV バス `191` はエンジン停止中でもゼロ点ノイズで 1rpm 程度になることがあるため、

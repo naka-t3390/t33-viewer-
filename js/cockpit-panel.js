@@ -205,7 +205,7 @@ export function createCockpitPanel(root) {
     setValue(el["rear-kw"], m.rear.kw, " kW");
     setValue(el["rear-tq"], m.rear.torque);
     setValue(el["rear-rpm"], m.rear.rpm);
-    // 12bit の上限(±255.9Nm)に近い値は飽和の疑いがある。未解決なので印だけ出す。
+    // 12bit の上限(±511.75Nm)に近い値は読み違いか飽和の疑いがあるので印を出す。
     el["front-tq"].classList.toggle("cp-saturated", m.front.saturated);
     el["rear-tq"].classList.toggle("cp-saturated", m.rear.saturated);
 

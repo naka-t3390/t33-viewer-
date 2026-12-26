@@ -12,14 +12,19 @@
 
 // ---- 係数(CanSignalSpec.kt と 1 対 1) ----
 
-/** トルク 1 カウントあたりの Nm。上位 12bit 符号付き。= 1/8 Nm。 */
-export const TORQUE_NM_PER_COUNT_12BIT = 0.125;
+/**
+ * トルク 1 カウントあたりの Nm。上位 12bit 符号付き。= 1/4 Nm。
+ *
+ * 2026-12-26 に 0.125 から改めた(電池電流の係数と同時に 2 倍)。根拠は
+ * T33Monitor の `CanSignalSpec.kt` を参照。**電流の係数と必ず一緒に変えること。**
+ */
+export const TORQUE_NM_PER_COUNT_12BIT = 0.25;
 /** モータ回転 1 カウントあたりの rpm。符号付き 16bit。前進が正、後退が負。 */
 export const MOTOR_RPM_PER_COUNT = 0.5;
 /** 電池電圧 1 カウントあたりの V。上位 10bit。 */
 export const BATTERY_VOLTAGE_V_PER_COUNT = 0.5;
 /** 電池電流 1 カウントあたりの A。上位 11bit 符号付き。**負が放電、正が回生**。 */
-export const BATTERY_CURRENT_A_PER_COUNT = 0.5;
+export const BATTERY_CURRENT_A_PER_COUNT = 1.0;
 /** SOC 1 カウントあたりの %。上位 10bit。 */
 export const BATTERY_SOC_PERCENT_PER_COUNT = 0.1;
 /** EV バス `191` の発電エンジン回転。既存バス `075` との相関 +0.99988。 */
@@ -46,11 +51,10 @@ export const KW_PER_NM_RPM = 9549;
 /**
  * 12bit 符号付きの上限に近いと見なす Nm。
  *
- * 12bit 符号付きの上限は ±2047 カウント = ±255.9 Nm で、公称のフロントモーター
- * トルク(330Nm 級)に足りない矛盾が未解決。ここに達したら飽和の疑いを画面に出す
- * (係数には手を入れない)。
+ * 12bit 符号付きの上限は ±2047 カウント = ±511.75 Nm。公称は前 330 Nm / 後 195 Nm
+ * なので、通常はここに届かない。達したら読み違いか飽和の疑いとして画面に印を出す。
  */
-export const TORQUE_SATURATION_NM = 250;
+export const TORQUE_SATURATION_NM = 500;
 
 // ---- ビット取り出し(CanSignalSpec.kt の readS16 / readS12High / readS11High / readU10High) ----
 

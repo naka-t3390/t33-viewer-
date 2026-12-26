@@ -118,16 +118,16 @@ test("壊れた gzip は例外にする(呼び出し側が生の軌跡へ戻す)
   await assert.rejects(() => parseCanSignalsFromBuffer(bad, START));
 });
 
-test("前(1D4)・後(1BC)モータートルクを 12bit × 0.125 Nm で抽出する", () => {
+test("前(1D4)・後(1BC)モータートルクを 12bit × 0.25 Nm で抽出する", () => {
   const p = createCanSignalParser(START);
-  // 1D4: b2-3 = 0x2100 → +66.0 Nm / 1BC: b2-3 = 0x0B90 → +23.125 Nm / 1BC 回生: 0xF500 → -22.0 Nm
+  // 1D4: b2-3 = 0x2100 → +132.0 Nm / 1BC: b2-3 = 0x0B90 → +46.25 Nm / 1BC 回生: 0xF500 → -44.0 Nm
   p.feed(`${START + 1000},1D4,0,8,F80721000F440162\n`);
   p.feed(`${START + 1000},1BC,0,8,CD330B908F040003\n`);
   p.feed(`${START + 2000},1BC,0,8,CD33F5008F040003\n`);
   const s = p.finish();
-  assert.deepEqual(s.frontTorque, [{ t: 1, nm: 66 }]);
-  assert.deepEqual(s.rearTorque, [{ t: 1, nm: 23.125 }, { t: 2, nm: -22 }]);
-  assert.equal(decodeTorque12BitNm(0xDFE0), -64.25);
+  assert.deepEqual(s.frontTorque, [{ t: 1, nm: 132 }]);
+  assert.deepEqual(s.rearTorque, [{ t: 1, nm: 46.25 }, { t: 2, nm: -44 }]);
+  assert.equal(decodeTorque12BitNm(0xDFE0), -128.5);
 });
 
 test("downsampleTorque は指定秒刻みのバケット平均で間引く", () => {
@@ -166,20 +166,20 @@ test("グリッドは 20Hz(端末の CAN 公開間隔 50ms と同じ刻み)", ()
 });
 
 test("1D4 からトルクとシフト・READY を同じ行で取り出す", () => {
-  // b2-3 = 0x2100 → +66.0 Nm / b5 = 0x44 → シフト D・READY 点灯
+  // b2-3 = 0x2100 → +132.0 Nm / b5 = 0x44 → シフト D・READY 点灯
   const grid = gridOf([line1D4(START + 1000, "2100", "44")]);
   const s = sampleCockpitAt(grid, 1.0);
-  assert.equal(s.frontTorqueNm, 66);
+  assert.equal(s.frontTorqueNm, 132);
   assert.equal(s.shift, 2); // D
   assert.equal(s.ready, 1);
 });
 
 test("1 バケット(50ms)に複数フレームが来たら最後の値が残る(平均しない)", () => {
   const grid = gridOf([
-    line1D4(START + 1000, "2100", "44"), // +66.0
-    line1D4(START + 1040, "0500", "44"), // +10.0 ← 同じバケットの後の方
+    line1D4(START + 1000, "2100", "44"), // +132.0
+    line1D4(START + 1040, "0500", "44"), // +20.0 ← 同じバケットの後の方
   ]);
-  assert.equal(sampleCockpitAt(grid, 1.0).frontTorqueNm, 10);
+  assert.equal(sampleCockpitAt(grid, 1.0).frontTorqueNm, 20);
 });
 
 test("10Hz の信号(SOC・温度)は次の値が来るまで前値を保持する", () => {
@@ -211,7 +211,7 @@ test("CAN ログの範囲外(記録前・記録後)は null を返す", () => {
 test("容量を超える長い走行でも伸ばして読める(16,384 行 = 819 秒の先)", () => {
   const grid = gridOf([line1D4(START, "2100", "44"), line1D4(START + 1_000_000, "0500", "42")]);
   const s = sampleCockpitAt(grid, 1000);
-  assert.equal(s.frontTorqueNm, 10);
+  assert.equal(s.frontTorqueNm, 20);
   assert.equal(s.shift, 1); // R
 });
 
@@ -244,7 +244,7 @@ test("旋回中は同じ側なら前輪のほうが速い(前後の取り違え�
 test("車速(29A)・電圧/電流(1DB)・発電回転(191)・温度(50F/4B0)・負荷(41A)を拾う", () => {
   const grid = gridOf([
     raw(START, "29A", "00000000" + "13F0" + "0000"), // 5104 → 49.996 km/h
-    raw(START, "1DB", "EBA0" + "B100" + "00000000"), // 電流 -81.5A / 電圧 354.0V
+    raw(START, "1DB", "EBA0" + "B100" + "00000000"), // 電流 -163A / 電圧 354.0V
     raw(START, "191", "0000000000" + "2943" + "00"), // 10563 → 2062.8 rpm
     raw(START, "50F", "00" + "73" + "000000" + "4B" + "00"), // 水温 75℃ / 吸気 25℃
     raw(START, "4B0", "56" + "00000000000000"), // 油温 56℃
@@ -253,7 +253,7 @@ test("車速(29A)・電圧/電流(1DB)・発電回転(191)・温度(50F/4B0)・�
   const s = sampleCockpitAt(grid, 0);
   assert.ok(Math.abs(s.speedKmh - 49.996) < 0.01, `車速 ${s.speedKmh}`);
   assert.equal(s.batteryV, 354);
-  assert.equal(s.batteryA, -81.5);
+  assert.equal(s.batteryA, -163);
   assert.ok(Math.abs(s.engineRpm - 2062.8) < 0.1, `発電回転 ${s.engineRpm}`);
   assert.equal(s.coolantC, 75);
   assert.equal(s.intakeC, 25);
@@ -274,8 +274,8 @@ test("既存の戻り値(speed / yaw / frontTorque / rearTorque)の形は変え�
   const s = p.finish();
   assert.equal(s.speed.length, 1);
   assert.equal(s.yaw.length, 1);
-  assert.deepEqual(s.frontTorque, [{ t: 0.02, nm: 66 }]);
-  assert.deepEqual(s.rearTorque, [{ t: 0.03, nm: 23.125 }]);
+  assert.deepEqual(s.frontTorque, [{ t: 0.02, nm: 132 }]);
+  assert.deepEqual(s.rearTorque, [{ t: 0.03, nm: 46.25 }]);
   assert.ok(s.cockpit && s.cockpit.rows > 0, "cockpit グリッドが足されている");
 });
 
@@ -329,7 +329,7 @@ test("桁の飛んだ timestamp_ms の行は捨てる(グリッドを膨らま�
     line1D4(START + 1000, "0500", "42"),
   ]);
   assert.ok(grid.rows <= 21, `壊れた行で伸びている: rows=${grid.rows}`);
-  assert.equal(sampleCockpitAt(grid, 0).frontTorqueNm, 66);
+  assert.equal(sampleCockpitAt(grid, 0).frontTorqueNm, 132);
   assert.equal(sampleCockpitAt(grid, 1.0).shift, 1); // 正常な行は読める
 });
 
@@ -339,7 +339,7 @@ test("異常に古い timestamp_ms の行も捨てる", () => {
     line1D4(START - 2_000_000_000_000, "0500", "42"),
   ]);
   assert.ok(grid.rows <= 2, `rows=${grid.rows}`);
-  assert.equal(sampleCockpitAt(grid, 0).frontTorqueNm, 66);
+  assert.equal(sampleCockpitAt(grid, 0).frontTorqueNm, 132);
 });
 
 test("上限(6 時間)のすぐ内側は従来どおり読める", () => {
@@ -353,7 +353,7 @@ test("時刻が数値でない行は捨てる(先頭が壊れた gzip の残骸�
   p.feed(`NaN,1D4,0,8,0000210000440000\n` + line1D4(START, "2100", "44") + "\n");
   const grid = p.finish().cockpit;
   assert.equal(grid.rows, 1);
-  assert.equal(sampleCockpitAt(grid, 0).frontTorqueNm, 66);
+  assert.equal(sampleCockpitAt(grid, 0).frontTorqueNm, 132);
 });
 
 test("ブレーキ踏力は既存バス 224(DLC=7)からだけ読む。EV バスの 224(DLC=1)は別物", () => {

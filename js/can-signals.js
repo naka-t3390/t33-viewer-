@@ -32,7 +32,6 @@ import {
 
 /** 既存バス `289` の車体速度のスケール(軌跡の再構成で使う。EV バスとは別係数)。 */
 export const SPEED_COUNTS_PER_KMH = 102.15;
-export const TORQUE_NM_PER_COUNT_12BIT = 0.125;
 
 /**
  * 端末画面の再現に使うグリッドの刻み(Hz)。
@@ -93,7 +92,7 @@ export const COCKPIT_COL_COUNT = 23;
 export const MAX_COCKPIT_ROWS = 6 * 3600 * COCKPIT_HZ;
 
 /**
- * 16bit 値の上位 12bit を符号付き整数へ直し、Nm(×0.125)へ換算する。
+ * 16bit 値の上位 12bit を符号付き整数へ直し、Nm へ換算する。
  * (既存の呼び出し元のために残す。実体は cockpit-model.js の motorTorqueNm)
  * @param {number} u16
  */

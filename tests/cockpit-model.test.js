@@ -43,13 +43,13 @@ test("toU10High: 上位 10bit を読む", () => {
 
 // ---- 信号ごとのデコード(CanSignalSpec.kt の係数と 1 対 1) ----
 
-test("モータートルクは上位 12bit 符号付き × 0.125 Nm。駆動が正・回生が負", () => {
-  assert.equal(motorTorqueNm(0x2100), 66.0);
-  assert.equal(motorTorqueNm(0x0b90), 23.125);
-  assert.equal(motorTorqueNm(0xf500), -22.0);
-  // 12bit の上限 ±2047 カウント = ±255.875 Nm(公称 330Nm に届かない件は未解決)
-  assert.equal(motorTorqueNm(0x7ff0), 255.875);
-  assert.equal(motorTorqueNm(0x8000), -256.0);
+test("モータートルクは上位 12bit 符号付き × 0.25 Nm。駆動が正・回生が負", () => {
+  assert.equal(motorTorqueNm(0x2100), 132.0);
+  assert.equal(motorTorqueNm(0x0b90), 46.25);
+  assert.equal(motorTorqueNm(0xf500), -44.0);
+  // 12bit の上限 ±2047 カウント = ±511.75 Nm(公称 330Nm を収める)
+  assert.equal(motorTorqueNm(0x7ff0), 511.75);
+  assert.equal(motorTorqueNm(0x8000), -512.0);
 });
 
 test("モータ回転は符号付き 16bit × 0.5 rpm。後退で負になる", () => {
@@ -63,10 +63,22 @@ test("電池電圧は上位 10bit × 0.5V。停車 IGN ON の 354.0V になる",
   assert.equal(batteryVoltageV(0xb100), 354.0);
 });
 
-test("電池電流は上位 11bit 符号付き × 0.5A。**負が放電・正が回生**", () => {
-  assert.equal(batteryCurrentA(0xeba0), -81.5); // 放電の実測下限
-  assert.equal(batteryCurrentA(0x0680), 26.0); // 回生側は正
+test("電池電流は上位 11bit 符号付き × 1.0A。**負が放電・正が回生**", () => {
+  assert.equal(batteryCurrentA(0xeba0), -163); // 放電の実測下限
+  assert.equal(batteryCurrentA(0x0680), 52); // 回生側は正
   assert.equal(batteryCurrentA(0x0000), 0);
+});
+
+test("最大出力点の発電出力がエンジンの公称 106kW に収まる(係数の独立な検算)", () => {
+  // 2026-12-26 10:38:30 の高速加速の実フレーム(4,403rpm)。端末の CanSignalsTest と同じ値。
+  // 発電 = モーター出力 + 電池電力(放電が負)。トルクと電流の係数がそろって半分でも
+  // 回帰では気づけなかったので、どちらにも依存しないエンジンの公称で縛る。
+  const front = (motorTorqueNm(0x1f40) * motorRpm(0x2e19)) / 9549;
+  const rear = (motorTorqueNm(0x1260) * motorRpm(0x2847)) / 9549;
+  const battery = (batteryVoltageV(0xaf2a) * batteryCurrentA(0xfa00)) / 1000;
+  const generated = front + rear + battery;
+  near(generated, 100.1, 0.1, "発電出力");
+  assert.ok(generated <= 106 && generated >= 106 * 0.8);
 });
 
 test("SOC は上位 10bit ÷ 10", () => {
@@ -221,7 +233,8 @@ test("温度・負荷は取れていれば単位付き、無ければ -- をグ�
 
 test("12bit の上限に近いトルクは飽和の疑いとして印を付ける", () => {
   assert.equal(cockpitModelOf(sampleOf({ frontTorqueNm: 62.75, frontRpm: 100 })).front.saturated, false);
-  assert.equal(cockpitModelOf(sampleOf({ frontTorqueNm: 255.875, frontRpm: 100 })).front.saturated, true);
+  assert.equal(cockpitModelOf(sampleOf({ frontTorqueNm: 330, frontRpm: 100 })).front.saturated, false);
+  assert.equal(cockpitModelOf(sampleOf({ frontTorqueNm: 511.75, frontRpm: 100 })).front.saturated, true);
 });
 
 test("ノイズで速度が負になっても 0 未満は出さない", () => {
