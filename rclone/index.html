@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="rclone-t33 は、自分の走行記録を自分の Google ドライブに保存するための個人用アプリです。">
+<title>rclone-t33</title>
+<style>
+body{margin:0;background:#fff;color:#1f2328;font:16px/1.8 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+main{max-width:680px;margin:0 auto;padding:40px 20px 64px}
+h1{font-size:26px;line-height:1.4;margin:0 0 8px}h2{font-size:18px;margin:36px 0 8px}
+p,ul{margin:8px 0}ul{padding-left:1.4em}a{color:#0b57d0}
+.lead{color:#57606a}code{font-size:.92em;overflow-wrap:anywhere}
+footer{margin-top:48px;padding-top:16px;border-top:1px solid #d0d7de;color:#57606a;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<h1>rclone-t33</h1>
+<p class="lead">自分の走行記録を、自分の Google ドライブに保存するための個人用アプリです。</p>
+
+<h2>できること</h2>
+<ul>
+<li>パソコンに取り込んだ走行記録(動画、位置の記録、車両データ)を、Google ドライブへ送ります。</li>
+<li>送ったファイルの名前と大きさを調べ、正しく届いたかを確かめます。</li>
+<li>Google ドライブに保存した走行記録を、パソコンへ取り出します。</li>
+</ul>
+<p>ファイルの送受信には、オープンソースのソフトウェア <a href="https://rclone.org/">rclone</a> を使います。</p>
+
+<h2>利用できる人</h2>
+<p>開発者本人が、自分のパソコンと自分の Google アカウントで使うためのものです。一般の方への提供や、利用者の募集はしていません。</p>
+
+<h2>Google ドライブへのアクセスを求める理由</h2>
+<ul>
+<li><strong>ファイルの表示、作成、編集、削除</strong>(<code>drive</code>): 走行記録を保存し、送り直すときに置き換えるため。</li>
+<li><strong>ファイルの表示とダウンロード</strong>(<code>drive.readonly</code>): 保存した走行記録を確認し、取り出すため。</li>
+</ul>
+<p>データの扱いは <a href="privacy.html">プライバシーポリシー</a> に記載しています。</p>
+
+<footer><a href="privacy.html">プライバシーポリシー</a> ・ <a href="https://github.com/naka-t3390/t33-viewer-/issues">お問い合わせ</a><br>rclone-t33 は個人が作成したもので、Google および rclone の公式アプリではありません。</footer>
+</main>
+</body>
+</html>
