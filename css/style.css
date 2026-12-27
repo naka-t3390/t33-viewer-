@@ -1,19 +1,19 @@
 :root {
-  --bg: #f4efe3;
-  --panel-bg: #efe7d4;
-  --card-bg: #fbf8f1;
-  --border: #e3dac6;
-  --border-accent: #c9a227;
-  --text: #2c2722;
-  --text-muted: #877c69;
-  --text-subtle: #a99c86;
-  --btn-bg: #fbf8f1;
-  --btn-hover: #f4efe3;
-  --active-bg: #2563c9;
-  --active-border: #1c4ea0;
+  --bg: #ffffff;
+  --panel-bg: #ffffff;
+  --card-bg: #ffffff;
+  --border: #dfe4e8;
+  --border-accent: #c3cbd1;
+  --text: #14191e;
+  --text-muted: #5a6670;
+  --text-subtle: #a3acb3;
+  --btn-bg: #ffffff;
+  --btn-hover: #f1f5f8;
+  --active-bg: #0067c5;
+  --active-border: #0067c5;
   --active-text: #ffffff;
   --ctrl-bg: rgba(255, 255, 255, 0.85);
-  --ctrl-text: #2c2722;
+  --ctrl-text: #14191e;
   /* 地図の +/- は MapLibre が焼いた濃色の SVG。明るい地のときはそのまま使う。 */
   --ctrl-icon-filter: none;
 }
@@ -37,33 +37,13 @@
   --ctrl-icon-filter: invert(1);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #09090b;
-    --panel-bg: #141417;
-    --card-bg: #18181b;
-    --border: #27272a;
-    --border-accent: #3f3f46;
-    --text: #f4f4f5;
-    --text-muted: #a1a1aa;
-    --text-subtle: #71717a;
-    --btn-bg: #18181b;
-    --btn-hover: #27272a;
-    --active-bg: #00e5ff;
-    --active-border: #00b4d8;
-    --active-text: #09090b;
-    --ctrl-bg: rgba(24, 24, 27, 0.85);
-    --ctrl-text: #f4f4f5;
-    --ctrl-icon-filter: invert(1);
-  }
-}
-
 body { margin:0; font-family:-apple-system,"Hiragino Sans",sans-serif; background:var(--bg); color:var(--text); transition:background-color .2s ease, color .2s ease; }
 header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; padding:12px 16px; background:var(--panel-bg); border-bottom:1px solid var(--border); }
 header h1 { font-size:1.1rem; margin:0; }
 button, select { font:inherit; padding:6px 12px; border-radius:8px; border:1px solid var(--border-accent); background:var(--btn-bg); color:var(--text); cursor:pointer; }
 button:hover, select:hover { background:var(--btn-hover); }
 button:disabled { opacity:.5; cursor:default; }
+body:has(#panel:not(.closed)) #panel-toggle { background:var(--active-bg); border-color:var(--active-border); color:var(--active-text); }
 .theme-toggle-btn { margin-left:auto; font-size:1rem; padding:4px 10px; line-height:1.2; }
 #status { color:var(--text-muted); font-size:.85rem; }
 #error { color:#ef4444; padding:0 16px; font-size:.9rem; }
@@ -90,7 +70,7 @@ video { display:block; aspect-ratio:16/9; height:auto;
 /* 右上のボタン群(全体を表示 / 進行方向を上)。地図の子ではないので回転の影響を受けない */
 #map .map-btns { position:absolute; top:8px; right:8px; z-index:1000; display:flex; flex-direction:column; gap:6px; align-items:flex-end; }
 /* 自車マーカー(MapLibre Marker の DOM 要素) */
-.car-marker { width:14px; height:14px; border-radius:50%; background:#d64545;
+.car-marker { width:14px; height:14px; border-radius:50%; background:#0067c5;
               border:2px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.45); }
 #map .maplibregl-ctrl-attrib { font-size:10px; background:var(--ctrl-bg) !important; color:var(--text-muted) !important; }
 #map .maplibregl-ctrl-attrib a { color:var(--active-bg) !important; }
@@ -147,10 +127,8 @@ video { display:block; aspect-ratio:16/9; height:auto;
 
 
 /* ─────────────────────────────────────────────────────────────
-   端末(KYV46)縦型記録画面の再現パネル。
-
-   動画と地図の右に常に出す(グラフモードは 2026-12-13 に廃止)。
-   端末画面の再現なので**配色は暗色で固定**し、ライト/ダークテーマには追従させない。
+   計器。動画と地図の右に常に出す。
+   端末の白い記録画面と同じ配色で**白に固定**し、テーマには追従させない。
    ───────────────────────────────────────────────────────────── */
 
 /* .cockpit-panel が display:flex を持つので、隠すときは同じ詳細度で打ち消す。 */
@@ -171,134 +149,98 @@ video { display:block; aspect-ratio:16/9; height:auto;
 }
 
 .cockpit-panel {
-  --cp-bg: #000;
-  --cp-card: #1d1d1f;
-  --cp-card2: #161618;
-  --cp-text: #fff;
-  --cp-muted: #9e9e9e;
-  --cp-unverified: #6e6e6e;
-  --cp-green: #00ff88;
-  --cp-amber: #ffb300;
-  --cp-front: #7cc4e0;
-  --cp-rear: #bf5af2;
-  --cp-epedal: #0a84ff;
-  --cp-reverse: #ff453a;
-  position: relative;
+  --cp-ink: #14191e;
+  --cp-sub: #5a6670;
+  --cp-line: #dfe4e8;
+  --cp-button-line: #c3cbd1;
+  --cp-unverified: #a3acb3;
+  --cp-blue: #0067c5;
+  --cp-amber: #a86200;
+  --cp-red: #d3261d;
   display: flex;
   flex-direction: column;
-  /* 車体のエネルギーの流れを入れるぶん、全体に上下を詰める(2026-11-29 の指定)。 */
-  gap: 0.3em;
   box-sizing: border-box;
-  padding: 0.4em 0.6em 0.5em;
-  background: var(--cp-bg);
-  color: var(--cp-text);
-  border: 1px solid #2a2a2e;
+  padding: 0.7em 0.85em;
+  background: #fff;
+  color: var(--cp-ink);
+  border: 1px solid var(--cp-line);
   border-radius: 10px;
   overflow: hidden;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
-.cockpit-panel .cp-card { background: var(--cp-card); border-radius: 0.7em; padding: 0.35em 0.55em; }
-.cockpit-panel .cp-row { display: flex; align-items: center; justify-content: space-between; gap: 0.5em; }
-.cockpit-panel .cp-baseline { align-items: baseline; }
-/* ラベルは折り返さない。縦枠は幅が狭く、折り返すと「回転数」が「回転/数」に割れて読めない。 */
-.cockpit-panel .cp-k { color: var(--cp-muted); font-size: 0.95em; font-weight: 600; white-space: nowrap; }
-.cockpit-panel .cp-u { color: var(--cp-muted); font-size: 0.85em; white-space: nowrap; }
-.cockpit-panel .cp-label { font-size: 0.88em; font-weight: 700; letter-spacing: .02em; white-space: nowrap; }
-.cockpit-panel .cp-green { color: var(--cp-green); }
-.cockpit-panel .cp-amber { color: var(--cp-amber); }
-/* 裏付けのない値はグレー。端末の T33Colors.Unverified と同じ約束。 */
+.cockpit-panel small { color: var(--cp-sub); font-size: 0.9em; white-space: nowrap; }
+/* 裏付けのない値はグレー。端末の Unverified と同じ約束。 */
 .cockpit-panel .cp-unverified { color: var(--cp-unverified) !important; }
-
-.cockpit-panel .cp-head { display: flex; align-items: center; gap: 0.4em; font-size: 1.0em; }
-.cockpit-panel .cp-title { font-weight: 700; }
-.cockpit-panel .cp-clock { margin-left: auto; color: var(--cp-green); font-weight: 700; font-size: 0.9em; }
-
+.cockpit-panel .cp-head { display: flex; align-items: baseline; }
+.cockpit-panel .cp-clock { margin-left: auto; color: var(--cp-sub); }
 /* CAN が無い/落ちた区間。もっともらしい値を出さず、はっきり言う。 */
-.cockpit-panel .cp-nocan { display: none; color: var(--cp-amber); font-size: 0.85em; font-weight: 700; }
+.cockpit-panel .cp-nocan { display: none; color: var(--cp-red); font-weight: 600; }
 .cockpit-panel .cp-nocan.cp-on { display: block; }
 
-/* 速度は左に詰め、その右にドライブモードと e-Pedal を同じ高さで置く(2026-11-29 の指定)。 */
-.cockpit-panel .cp-speed-row { display: flex; align-items: center; gap: 0.5em; }
-.cockpit-panel .cp-speed-main { display: flex; align-items: baseline; flex: 1 1 auto; min-width: 0; }
-.cockpit-panel .cp-speed { font-size: 2.9em; font-weight: 700; letter-spacing: -.02em; }
-.cockpit-panel .cp-unit-lg { color: var(--cp-muted); font-size: 1.0em; margin-left: .25em; }
-.cockpit-panel .cp-modes { display: flex; flex-direction: column; gap: 0.25em; flex: 0 0 auto; width: 5.2em; }
-.cockpit-panel .cp-shift {
-  height: 1.9em; display: flex; align-items: center; justify-content: center;
-  font-size: 1.3em; font-weight: 700; border-radius: 0.35em; line-height: 1;
-  border: 1.5px solid rgba(255,255,255,.35); background: rgba(255,255,255,.06);
-}
-.cockpit-panel .cp-shift.cp-reverse { color: var(--cp-reverse); border-color: rgba(255,69,58,.7); background: rgba(255,69,58,.14); }
-.cockpit-panel .cp-lamp {
-  text-align: center; font-size: 0.85em; font-weight: 600; padding: 0.3em 0; line-height: 1;
-  border-radius: 0.45em; border: 1px solid rgba(255,255,255,.16);
-  background: rgba(255,255,255,.08); color: var(--cp-unverified);
-}
-.cockpit-panel .cp-lamp.cp-epedal-on { color: var(--cp-epedal); border-color: rgba(10,132,255,.75); background: rgba(10,132,255,.22); font-weight: 700; }
-.cockpit-panel .cp-bar { height: 0.6em; margin-top: 0.3em; background: #2a2a2e; border-radius: 0.3em; overflow: hidden; }
-.cockpit-panel .cp-bar > i { display: block; height: 100%; width: 0; background: var(--cp-green); transition: width .08s linear; }
-.cockpit-panel .cp-bar > i.cp-unverified-bar { background: var(--cp-unverified); }
-
-.cockpit-panel .cp-bms-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.2em 0.6em; }
-.cockpit-panel .cp-bms-cell { display: flex; align-items: baseline; gap: 0.3em; }
-.cockpit-panel .cp-bms-cell .cp-v { margin-left: auto; font-size: 1.2em; font-weight: 700; white-space: nowrap; }
-.cockpit-panel .cp-power-row { margin-top: 0.3em; border-top: 1px solid #2a2a2e; padding-top: 0.28em; }
-.cockpit-panel .cp-power { margin-left: auto; font-size: 1.15em; font-weight: 700; }
-.cockpit-panel .cp-power.cp-discharge { color: var(--cp-green); }
-.cockpit-panel .cp-power.cp-charge { color: var(--cp-reverse); }
-.cockpit-panel .cp-note { color: var(--cp-unverified); font-size: 0.75em; }
-
-.cockpit-panel .cp-motors { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4em; }
-.cockpit-panel .cp-motor { min-width: 0; }
-.cockpit-panel .cp-motor-head { margin-bottom: 0.25em; }
-.cockpit-panel .cp-motor-title { font-size: 0.92em; font-weight: 600; white-space: nowrap; }
-.cockpit-panel .cp-motor-kw { font-size: 1.0em; font-weight: 700; white-space: nowrap; }
-.cockpit-panel .cp-front { color: var(--cp-front); }
-.cockpit-panel .cp-rear { color: var(--cp-rear); }
-.cockpit-panel .cp-stat {
-  display: flex; align-items: baseline; gap: 0.3em; margin-top: 0.22em;
-  background: var(--cp-card2); border-radius: 0.5em; padding: 0.2em 0.45em;
-}
-.cockpit-panel .cp-stat-v { margin-left: auto; font-size: 1.4em; font-weight: 700; white-space: nowrap; }
-/* 12bit の上限(±255.9Nm)に届いた疑い。未解決なので印だけ出す。 */
+.cockpit-panel .cp-top { display: grid; grid-template-columns: 1fr 1.25fr 1fr; align-items: end; text-align: center; margin-top: 0.4em; }
+.cockpit-panel .cp-torque { display: flex; flex-direction: column; min-width: 0; }
+.cockpit-panel .cp-torque b { font-size: 2.2em; font-weight: 600; line-height: 1.1; }
+.cockpit-panel .cp-kw { color: var(--cp-blue); font-weight: 600; white-space: nowrap; }
+.cockpit-panel .cp-speed-box { display: flex; flex-direction: column; min-width: 0; }
+.cockpit-panel .cp-speed { font-size: 5.2em; font-weight: 500; line-height: 1; letter-spacing: -.03em; }
+/* 12bit の上限に届いた疑い。未解決なので印だけ出す。 */
 .cockpit-panel .cp-saturated { color: var(--cp-amber) !important; text-decoration: underline dotted; }
 
-.cockpit-panel .cp-left { display: flex; flex-direction: column; gap: 0.3em; background: #0d0d0f; flex: 0 0 auto; }
-.cockpit-panel .cp-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25em; }
-.cockpit-panel .cp-chip {
-  display: flex; align-items: center; justify-content: space-between; gap: 0.3em;
-  background: var(--cp-card2); border-radius: 0.45em; padding: 0.2em 0.4em;
-}
-.cockpit-panel .cp-chip .cp-k { font-size: 0.82em; }
-.cockpit-panel .cp-chip-v { font-size: 1.0em; font-weight: 700; white-space: nowrap; }
-.cockpit-panel .cp-split-bar { height: 0.5em; background: var(--cp-rear); border-radius: 0.25em; overflow: hidden; }
-.cockpit-panel .cp-split-bar > i { display: block; height: 100%; width: 0; background: var(--cp-front); }
-.cockpit-panel .cp-split-bar.cp-unverified-bar { background: var(--cp-unverified); }
-.cockpit-panel .cp-split { text-align: center; font-size: 1.0em; font-weight: 700; background: var(--cp-card); border-radius: 0.45em; padding: 0.22em 0; }
+.cockpit-panel .cp-car { flex: 1 1 0; min-height: 0; }
+.cockpit-panel .cp-car svg { display: block; width: 100%; height: 100%; }
 
-/* 車体のカットアウェイ図と、その上に重ねるエネルギーの流れ。
-   画像(820×418)と canvas をぴったり重ねるので、どちらも全幅・同じ比にする。 */
-.cockpit-panel .cp-chassis { position: relative; width: 100%; flex: 0 0 auto; }
-.cockpit-panel .cp-chassis img { display: block; width: 100%; height: auto; }
-.cockpit-panel .cp-chassis canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cockpit-panel .cp-modes { display: flex; align-items: center; gap: 0.45em; padding: 0.3em 0 0.55em; }
+.cockpit-panel .cp-tag { border: 1px solid var(--cp-button-line); border-radius: 0.5em; padding: 0.15em 0.6em; font-weight: 600; }
+.cockpit-panel .cp-tag.cp-reverse { color: var(--cp-red); border-color: var(--cp-red); }
+.cockpit-panel .cp-lamp { color: var(--cp-unverified); }
+.cockpit-panel .cp-lamp.cp-epedal-on { color: var(--cp-blue); border-color: var(--cp-blue); }
+.cockpit-panel .cp-legend { margin-left: auto; color: var(--cp-sub); white-space: nowrap; }
+.cockpit-panel .cp-legend i { display: inline-block; width: 0.75em; height: 0.75em; border-radius: 50%; margin: 0 0.35em 0 0.9em; }
+.cockpit-panel .cp-dot-motor { background: #0067c5; }
+.cockpit-panel .cp-dot-engine { background: #d68c00; }
 
-/* e-4ORCE 俯瞰図。車体図を入れたぶん小さくする(2026-11-29 の指定)。 */
-.cockpit-panel .cp-topview {
-  position: relative; background: #0d0d0f; padding: 0.25em;
-  flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center;
-}
-.cockpit-panel .cp-topview canvas { display: block; width: 100%; aspect-ratio: 1; max-height: 100%; }
-.cockpit-panel .cp-waiting {
-  display: none; position: absolute; inset: 0; align-items: center; justify-content: center;
-  text-align: center; color: var(--cp-muted); font-size: 0.85em;
-}
-.cockpit-panel .cp-waiting.cp-on { display: flex; }
+.cockpit-panel .cp-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.cockpit-panel .cp-cell { border-top: 1px solid var(--cp-line); border-left: 1px solid var(--cp-line); padding: 0.35em 0 0.3em 0.5em; min-width: 0; }
+.cockpit-panel .cp-cell:nth-child(4n + 1) { border-left: 0; padding-left: 0.1em; }
+.cockpit-panel .cp-cell small { display: block; font-size: 0.85em; }
+.cockpit-panel .cp-v { white-space: nowrap; }
+.cockpit-panel .cp-v b { font-size: 1.28em; font-weight: 600; }
+.cockpit-panel .cp-v em { font-style: normal; font-size: 0.8em; color: var(--cp-sub); margin-left: 0.15em; }
+.cockpit-panel .cp-blue b { color: var(--cp-blue); }
+.cockpit-panel .cp-amber b { color: var(--cp-amber); }
 
+/* スケルトンの車。働いている部分だけに色が付く(図形は js/skeleton-car.js)。 */
+.cp-car text { fill: #14191e; font-size: 13px; }
+.cp-car .sk-speed { font-size: 22px; font-weight: 600; }
+.cp-car .sk-split { font-size: 19px; font-weight: 600; }
+.cp-car .sk-sub { fill: #5a6670; font-size: 14px; }
+.cp-car .sk-unverified { fill: #a3acb3; }
+.cp-car .sk-code { text-anchor: middle; font-size: 14px; font-weight: 700; fill: #3b464e; paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
+.cp-car .sk-glow, .cp-car .sk-coil { display: none; }
+.cp-car .sk-on .sk-glow, .cp-car .sk-on .sk-coil { display: inline; }
+.cp-car .sk-case { stroke: #4c575f; stroke-width: 1.8; }
+.cp-car .sk-wind { stroke: #66727a; }
+.cp-car .sk-cyl { stroke: #8a969e; stroke-width: 1.6; }
+.cp-car .sk-motor.sk-on .sk-case { stroke: #0067c5; }
+.cp-car .sk-motor.sk-on .sk-wind { stroke: #0b4680; }
+.cp-car .sk-motor.sk-on .sk-code { fill: #00529e; }
+.cp-car .sk-engine.sk-on .sk-case { stroke: #c27f00; }
+.cp-car .sk-engine.sk-on .sk-cyl { stroke: #ffcd28; }
+.cp-car .sk-engine.sk-on .sk-code { fill: #8a5a00; }
+.cp-car .sk-wire0, .cp-car .sk-wire1, .cp-car .sk-flow { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.cp-car .sk-wire0 { stroke: #d5dde2; stroke-width: 6; }
+.cp-car .sk-wire1 { stroke: #a9b5bd; stroke-width: 2.5; }
+.cp-car .sk-flow { display: none; }
+.cp-car .sk-flow.sk-on { display: inline; }
+/* 尾灯は普段は淡く、ブレーキか強い回生のときに赤く光る。 */
+.cp-car .sk-tail { opacity: .4; }
+.cp-car.sk-brake .sk-tail { opacity: 1; fill: #ff2a1f; fill-opacity: 1; stroke: #ff6a60; stroke-width: 4; }
 
 @media (max-width: 760px) {
   /* 狭い画面では縦積みになる。高さで決めると細くて読めないので幅で決める
      (スマホは縦にスクロールできるので、縦に長いぶんは問題にならない)。 */
   .stage { display: block; }
-  #cockpit { width: min(100%, 360px); height: auto; margin: 8px auto 12px; }
+  #cockpit { width: min(100% - 24px, 420px); height: auto; aspect-ratio: auto; margin: 8px auto 12px; }
+  .cockpit-panel .cp-car { flex: none; aspect-ratio: 444 / 492; }
 }

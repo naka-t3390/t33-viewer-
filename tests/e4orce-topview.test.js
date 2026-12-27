@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   turnRadiusFor, ackermannFactors, slipFraction,
-  wheelRingAngleDeg, ringForwardSign, wheelArcSpanDeg, arcThicknessRatio, wheelSizeScale,
+  wheelRingAngleDeg, ringForwardSign, wheelArcSpanDeg, arcThicknessRatio, wheelArcOf, trailDots,
   e4orceStateOf, centerOfGravityOffset, CenterOfGravityTrail,
   WHEEL_FL, WHEEL_FR, WHEEL_RL, WHEEL_RR,
   ACCEL_G_CENTER, CG_FULL_LATERAL_G, CG_FULL_LONGITUDINAL_COUNTS,
@@ -82,29 +82,43 @@ test("効いていない(0.15 未満)なら弧は長さも太さも 0 にして�
   assert.ok(arcThicknessRatio(0.15) > 0);
 });
 
-test("弧の長さは最大 76 度まで(隣の弧と繋がらない)", () => {
-  near(wheelArcSpanDeg(0.5), 38, 1e-9, "半分");
-  assert.equal(wheelArcSpanDeg(1), 76);
-  assert.equal(wheelArcSpanDeg(5), 76); // 振り切れても超えない
+test("弧の長さは 22〜44 度(隣の弧とも車体とも重ならない)", () => {
+  near(wheelArcSpanDeg(0.5), 33, 1e-9, "半分");
+  assert.equal(wheelArcSpanDeg(1), 44);
+  assert.equal(wheelArcSpanDeg(5), 44); // 振り切れても超えない
 });
 
-test("弧の太さは 0.045〜0.16(リング半径に対する割合)", () => {
-  near(arcThicknessRatio(0.15), 0.045 + 0.115 * 0.15, 1e-9, "下端付近");
-  near(arcThicknessRatio(1), 0.16, 1e-9, "上限");
+test("弧の太さは 0.045〜0.11(円の半径に対する割合)で、強いほど太い", () => {
+  near(arcThicknessRatio(0.15), 0.045 + 0.065 * 0.15, 1e-9, "下端付近");
+  near(arcThicknessRatio(1), 0.11, 1e-9, "上限");
 });
 
-test("タイヤの倍率は 1.0〜1.75。強く回っている輪ほど大きい", () => {
-  assert.equal(wheelSizeScale(0), 1);
-  near(wheelSizeScale(0.5), 1.375, 1e-9, "中間");
-  assert.equal(wheelSizeScale(1), 1.75);
-  assert.equal(wheelSizeScale(3), 1.75); // クランプ
+test("四輪の弧の中心は左右対称・前後対称で、車の前は真上(270 度)", () => {
+  const [fl, fr, rl, rr] = [WHEEL_FL, WHEEL_FR, WHEEL_RL, WHEEL_RR].map(wheelRingAngleDeg);
+  assert.equal(270 - fl, fr - 270, "前の左右");
+  assert.equal(rl - 90, 90 - rr, "後ろの左右");
+  assert.equal(fl - 180, 180 - rl, "左の前後");
 });
 
-test("四輪はリング上で 90 度ずつ離れ、車の前は真上(270 度)の左右 45 度", () => {
-  assert.equal(wheelRingAngleDeg(WHEEL_FL), 225);
-  assert.equal(wheelRingAngleDeg(WHEEL_FR), 315);
-  assert.equal(wheelRingAngleDeg(WHEEL_RL), 135);
-  assert.equal(wheelRingAngleDeg(WHEEL_RR), 45);
+test("駆動は前向き、引きずりは後ろ向きに矢じりが付く(左右とも)", () => {
+  const tipY = (slot, f) => Math.sin((wheelArcOf(slot, f).tipDeg * Math.PI) / 180);
+  const midY = (slot) => Math.sin((wheelRingAngleDeg(slot) * Math.PI) / 180);
+  for (const slot of [WHEEL_FL, WHEEL_FR, WHEEL_RL, WHEEL_RR]) {
+    assert.ok(tipY(slot, 1) < midY(slot), `${slot}: 駆動は上(前)へ`);
+    assert.ok(tipY(slot, -1) > midY(slot), `${slot}: 引きずりは下(後ろ)へ`);
+  }
+});
+
+test("効いていない輪には矢印を出さない", () => {
+  assert.equal(wheelArcOf(WHEEL_FL, 0.1), null);
+  assert.equal(wheelArcOf(WHEEL_FL, 0), null);
+});
+
+test("振り切れても、矢じりを含めて隣の輪の弧と重ならない", () => {
+  const range = (slot, f) => { const a = wheelArcOf(slot, f); return [a.startDeg, a.tipDeg].sort((x, y) => x - y); };
+  for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    assert.ok(range(WHEEL_RL, a)[1] < range(WHEEL_FL, b)[0], `左 ${a}/${b}`);
+  }
 });
 
 test("前方へ向かう回り方は左右で符号が逆(リングが円だから)", () => {
@@ -237,4 +251,12 @@ test("再生位置が 0 以下(動画の先頭より前)では残像を作らな
   const trail = new CenterOfGravityTrail();
   assert.deepEqual(trail.record({ x: 0, y: 0 }, 0), []);
   assert.deepEqual(trail.record({ x: 0, y: 0 }, -100), []);
+});
+
+test("残像は新しいものほど濃く、決めた数を超えない", () => {
+  const trail = new CenterOfGravityTrail();
+  for (let ms = 100; ms <= 1400; ms += 33) trail.record({ x: 0, y: ms / 1400 }, ms);
+  const dots = trailDots(trail, 1400, 12);
+  assert.ok(dots.length > 0 && dots.length <= 12, `${dots.length}`);
+  assert.ok(dots[dots.length - 1].fresh > dots[0].fresh);
 });

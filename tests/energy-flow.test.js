@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   flowFromKw, batteryFillsOf, energyFlowStateOf, flowDots,
   FLOW_NONE, FLOW_DRIVE, FLOW_REGEN,
-  GENERATOR_PATH, FRONT_PATH, MIN_GENERATOR_RPM,
+  GENERATOR_PATH, FRONT_PATH, REAR_PATH, MIN_GENERATOR_RPM,
 } from "../js/energy-flow.js";
 
 const near = (actual, expected, tol = 1e-6, label = "") =>
@@ -35,28 +35,26 @@ test("正が給電(電池→車輪)、負が回生(車輪→電池)", () => {
 
 test("電池は SOC に比例して塗る。取れなければ null", () => {
   assert.equal(batteryFillsOf(NaN), null);
-  assert.deepEqual(batteryFillsOf(0), [0, 0, 0, 0]);
-  assert.deepEqual(batteryFillsOf(25), [1, 0, 0, 0], "ちょうど 1 本分");
-  assert.deepEqual(batteryFillsOf(50), [1, 1, 0, 0]);
-  assert.deepEqual(batteryFillsOf(100), [1, 1, 1, 1]);
-  assert.deepEqual(batteryFillsOf(120), [1, 1, 1, 1], "上でクランプ");
-  assert.deepEqual(batteryFillsOf(-5), [0, 0, 0, 0], "下でクランプ");
+  assert.deepEqual(batteryFillsOf(0), [0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(batteryFillsOf(50), [1, 1, 1, 0, 0, 0], "ちょうど 3 段分");
+  assert.deepEqual(batteryFillsOf(100), [1, 1, 1, 1, 1, 1]);
+  assert.deepEqual(batteryFillsOf(120), [1, 1, 1, 1, 1, 1], "上でクランプ");
+  assert.deepEqual(batteryFillsOf(-5), [0, 0, 0, 0, 0, 0], "下でクランプ");
 });
 
-test("端の 1 本が途中まで塗られる(切り上げで多く見せない)", () => {
-  // 2026-11-29 の指摘: 59.1% が 3 本(=75%)に見えていた
+test("端の 1 段が途中まで塗られる(切り上げで多く見せない)", () => {
+  // 2026-11-29 の指摘: 59.1% が 75% に見えていた。段を 6 つにしても切り上げない
   const f = batteryFillsOf(59.1);
-  assert.deepEqual(f.slice(0, 2), [1, 1], "2 本は満タン");
-  near(f[2], (59.1 - 50) / 25, 1e-9, "3 本目は 36.4% だけ");
-  assert.equal(f[3], 0, "4 本目は空");
-  // 少しでも残っていれば 1 本目が少しだけ点く(全部空と見分けがつく)
-  near(batteryFillsOf(0.1)[0], 0.004, 1e-9);
+  assert.deepEqual(f.slice(0, 3), [1, 1, 1], "3 段は満タン");
+  near(f[3], (59.1 - 50) / (100 / 6), 1e-9, "4 段目は 54.6% だけ");
+  assert.deepEqual(f.slice(4), [0, 0], "残りは空");
+  // 少しでも残っていれば 1 段目が少しだけ点く(全部空と見分けがつく)
+  near(batteryFillsOf(0.1)[0], 0.006, 1e-9);
 });
 
 test("SOC が 53〜66% の間で動くと塗りも動く(この走行で変化が見える)", () => {
-  // 旧実装はこの帯域すべてが 3 本で、走行中まったく変わらなかった
   const low = batteryFillsOf(53.1), high = batteryFillsOf(65.9);
-  assert.ok(high[2] > low[2], `${high[2]} > ${low[2]}`);
+  assert.ok(high[3] > low[3], `${high[3]} > ${low[3]}`);
 });
 
 // ---- サンプルから状態を作る ----
@@ -124,45 +122,47 @@ test("流れていなければ矢印は 1 つも出ない", () => {
   assert.deepEqual(flowDots(GENERATOR_PATH, null, 0), []);
 });
 
-test("矢印は 28 の間隔で並び、経路をはみ出さない", () => {
-  const dots = flowDots(GENERATOR_PATH, { flow: FLOW_DRIVE, strength: 1 }, 0);
-  assert.equal(dots.length, 6); // 経路 160 ÷ 28
-  near(dots[0].x, 236, 1e-9, "始点から");
-  near(dots[1].x - dots[0].x, 28, 1e-9, "間隔");
-  assert.ok(dots[dots.length - 1].x <= 396, "終点を越えない");
-  for (const d of dots) near(d.y, 196, 1e-9, "水平な経路なので y は一定");
+test("経路は前モーターが前(上)、後モーターが後ろ(下)、エンジンは電池へ向かう", () => {
+  const end = (p) => p[p.length - 1];
+  assert.ok(end(FRONT_PATH)[1] < FRONT_PATH[0][1], "電池 → 前");
+  assert.ok(end(REAR_PATH)[1] > REAR_PATH[0][1], "電池 → 後ろ");
+  assert.ok(end(GENERATOR_PATH)[1] > GENERATOR_PATH[0][1], "エンジン → 電池");
+});
+
+test("粒は 15 の間隔で並び、経路をはみ出さない", () => {
+  const dots = flowDots(REAR_PATH, { flow: FLOW_DRIVE, strength: 1 }, 0);
+  assert.equal(dots.length, 4); // 経路 58 ÷ 15
+  near(dots[0].y, REAR_PATH[0][1], 1e-9, "始点から");
+  near(dots[1].y - dots[0].y, 15, 1e-9, "間隔");
+  assert.ok(dots[dots.length - 1].y <= REAR_PATH[1][1], "終点を越えない");
+  for (const d of dots) near(d.x, 0, 1e-9, "まっすぐな経路なので x は一定");
 });
 
 test("給電は経路の向き、回生は 180 度逆を向く", () => {
-  const drive = flowDots(GENERATOR_PATH, { flow: FLOW_DRIVE, strength: 1 }, 0);
-  const regen = flowDots(GENERATOR_PATH, { flow: FLOW_REGEN, strength: 1 }, 0);
-  near(drive[0].angleDeg, 0, 1e-9, "左→右");
-  near(regen[0].angleDeg, 180, 1e-9, "右→左");
+  const drive = flowDots(REAR_PATH, { flow: FLOW_DRIVE, strength: 1 }, 0);
+  const regen = flowDots(REAR_PATH, { flow: FLOW_REGEN, strength: 1 }, 0);
+  near(drive[0].angleDeg, 90, 1e-9, "電池→後ろ");
+  near(regen[0].angleDeg, 270, 1e-9, "後ろ→電池");
   // 回生は終点側から湧く
-  near(regen[0].x, 396, 1e-9, "回生の 1 つ目は電池側");
+  near(regen[0].y, REAR_PATH[1][1], 1e-9, "回生の 1 つ目はモーター側");
 });
 
-test("経路の端に近い矢印は薄い(湧いて消えるように見せる)", () => {
+test("経路の端に近い粒は薄い(湧いて消えるように見せる)", () => {
   const dots = flowDots(FRONT_PATH, { flow: FLOW_DRIVE, strength: 1 }, 0);
   assert.ok(dots[0].alpha < 0.3, `端は薄い: ${dots[0].alpha}`);
-  const middle = dots[Math.floor(dots.length / 2)];
-  assert.equal(middle.alpha, 1, "真ん中は濃い");
+  assert.equal(dots[Math.floor(dots.length / 2)].alpha, 1, "真ん中は濃い");
 });
 
-test("強いほど矢印は大きく、速く流れる", () => {
-  const weak = flowDots(GENERATOR_PATH, { flow: FLOW_DRIVE, strength: 0.2 }, 0);
-  const strong = flowDots(GENERATOR_PATH, { flow: FLOW_DRIVE, strength: 1 }, 0);
-  assert.ok(strong[0].radius > weak[0].radius, "大きさ");
-  // 同じ 0.1 秒で進む距離が違う
-  const weakLater = flowDots(GENERATOR_PATH, { flow: FLOW_DRIVE, strength: 0.2 }, 0.1);
-  const strongLater = flowDots(GENERATOR_PATH, { flow: FLOW_DRIVE, strength: 1 }, 0.1);
-  assert.ok(strongLater[0].x - strong[0].x > weakLater[0].x - weak[0].x, "速さ");
+test("強いほど粒は大きく、速く流れる", () => {
+  const at = (strength, t) => flowDots(REAR_PATH, { flow: FLOW_DRIVE, strength }, t)[0];
+  assert.ok(at(1, 0).radius > at(0.2, 0).radius, "大きさ");
+  assert.ok(at(1, 0.1).y - at(1, 0).y > at(0.2, 0.1).y - at(0.2, 0).y, "速さ");
 });
 
 test("折れ曲がる経路では曲がった先の向きになる", () => {
-  // FRONT_PATH は (396,232) → (206,232) → (206,290)。後半は下向き(+90 度)
+  // FRONT_PATH は途中で左へ寄り、最後はまっすぐ前(-90 度)
   const dots = flowDots(FRONT_PATH, { flow: FLOW_DRIVE, strength: 1 }, 0);
   const last = dots[dots.length - 1];
-  near(last.x, 206, 1e-9, "縦の区間に入っている");
-  near(last.angleDeg, 90, 1e-9, "下向き");
+  near(last.x, FRONT_PATH[FRONT_PATH.length - 1][0], 1e-9, "最後の区間に入っている");
+  near(last.angleDeg, -90, 1e-9, "前向き");
 });

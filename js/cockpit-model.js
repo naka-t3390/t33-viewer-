@@ -205,6 +205,8 @@ export function cockpitModelOf(sample) {
       saturated: hasRear && Math.abs(rtq) >= TORQUE_SATURATION_NM,
     },
     axleSplit: value(`前 ${frontPct}% : 後 ${rearPct}%`, hasFront || hasRear),
+    /** 車の図の横に出す短い形。どちらも 0 なら配分は無いので「—」。 */
+    axleRatio: total > 0 ? `${frontPct}:${rearPct}` : "—",
     frontRatio: total > 0 ? Math.abs(ftq) / total : 0,
     battery: {
       volt: hasVolt ? value(volt.toFixed(1), true) : value(NOT_AVAILABLE, false),

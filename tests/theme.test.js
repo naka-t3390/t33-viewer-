@@ -28,3 +28,14 @@ test("theme: ダークモード時は文字が読めるグレーの positron 地
     delete global.document;
   }
 });
+
+test("theme: OS が暗い設定でも、選んでいなければ白で始まる", () => {
+  global.document = { documentElement: { getAttribute: () => null } };
+  global.window = { matchMedia: () => ({ matches: true }) };
+  try {
+    assert.equal(isDarkMode(), false);
+  } finally {
+    delete global.document;
+    delete global.window;
+  }
+});

@@ -244,3 +244,9 @@ test("ノイズで速度が負になっても 0 未満は出さない", () => {
 test("前後G の中心は端末と同じ 31959", () => {
   assert.equal(ACCEL_G_CENTER, 31959);
 });
+
+test("前後配分の短い形は、どちらのトルクも 0 なら「—」にする", () => {
+  assert.equal(cockpitModelOf(null).axleRatio, "—");
+  const m = cockpitModelOf({ hasCan: true, frontTorqueNm: 60, rearTorqueNm: -40, frontRpm: 10, rearRpm: 10 });
+  assert.equal(m.axleRatio, "60:40");
+});

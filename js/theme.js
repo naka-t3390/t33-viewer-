@@ -3,14 +3,8 @@ const STORAGE_KEY = "t33_viewer_theme";
 
 export function isDarkMode() {
   if (typeof document === "undefined") return false;
-  const t = document.documentElement.getAttribute("data-theme");
-  if (t === "dark") return true;
-  if (t === "light") return false;
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-color-scheme: dark)").matches
-  );
+  // 選んでいなければ白で始める(OS の暗い設定には追従しない。2026-12-28 の指定)。
+  return document.documentElement.getAttribute("data-theme") === "dark";
 }
 
 export function getThemeColors() {
@@ -24,7 +18,7 @@ export function getThemeColors() {
     frontTorque: dark ? "#30d158" : "#15803d",
     rearTorque: dark ? "#bf5af2" : "#9333ea",
     cursor: dark ? "#ff3d00" : "#d64545",
-    track: dark ? "#1d4ed8" : "#2563c9",
+    track: dark ? "#1d4ed8" : "#0067c5",
     mapStyle: dark
       ? "https://tiles.openfreemap.org/styles/positron"
       : "https://tiles.openfreemap.org/styles/liberty",
@@ -96,21 +90,5 @@ export function initTheme() {
   const btn = document.getElementById("theme-btn");
   if (btn) {
     btn.addEventListener("click", toggleTheme);
-  }
-
-  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
-    const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    if (mq && typeof mq.addEventListener === "function") {
-      mq.addEventListener("change", () => {
-        let currentSaved = null;
-        try {
-          currentSaved = localStorage.getItem(STORAGE_KEY);
-        } catch (_) {}
-        if (!currentSaved) {
-          updateThemeButton();
-          notifyListeners();
-        }
-      });
-    }
   }
 }
