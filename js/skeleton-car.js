@@ -1,4 +1,4 @@
-// 真上から見たスケルトンの T33 と、車を囲む e-4ORCE の円(SVG)。
+// 真上から見たスケルトンの T33 と、e-4ORCE の矢印(SVG)。
 //
 // **公式写真は使わない。** このビューアは公開ページなので、公表寸法をもとに図形だけで描く。
 // 機械の形と置き場所は概略。型式は日産の環境仕様書の「KR15DDT-BM46-MM48」
@@ -11,11 +11,18 @@ import {
   GENERATOR_PATH, FRONT_PATH, REAR_PATH, FLOW_DRIVE, FLOW_NONE, FLOW_REGEN, energyFlowStateOf, flowDots,
 } from "./energy-flow.js";
 import {
-  e4orceStateOf, wheelForcesOf, wheelArcOf, innerWheelPredicate, centerOfGravityOffset,
+  e4orceStateOf, wheelForcesOf, wheelArrowOf, turnArcsOf, innerWheelPredicate, centerOfGravityOffset,
   trailDots, CenterOfGravityTrail,
 } from "./e4orce-topview.js";
 
 const RING_R = 200;
+/** 円の矢印の太さと、矢じりの長さ(度)。 */
+const TURN_WIDTH = 16;
+const TURN_HEAD_DEG = 9;
+/** 直線の矢印の、胴の半分の幅と、矢じりの最大の長さ・半分の幅。 */
+const ARROW_HALF = 8;
+const ARROW_HEAD = 24;
+const ARROW_HEAD_HALF = 16;
 const BATTERY_CELLS = 6;
 const CELL = { x: -39, w: 78, h: 12, y0: 39, gap: 15.5 };
 /** 荷重の点が動く範囲の半径。 */
@@ -37,14 +44,27 @@ const url = (name) => `url(#sk-${name})`;
 const rad = (deg) => (deg * Math.PI) / 180;
 const at = (r, deg) => `${(r * Math.cos(rad(deg))).toFixed(1)} ${(r * Math.sin(rad(deg))).toFixed(1)}`;
 
-/** 矢印の胴。円に沿った太い線。 */
-export const arcPath = (arc) =>
-  `M${at(RING_R, arc.startDeg)}A${RING_R} ${RING_R} 0 0 ${arc.direction > 0 ? 1 : 0} ${at(RING_R, arc.endDeg)}`;
+/** 直線の矢印。短いときは矢じりも小さくして、胴を必ず残す。 */
+export function arrowPath({ x, tailY, tipY }) {
+  const length = Math.abs(tipY - tailY);
+  const up = tipY < tailY ? -1 : 1;
+  const neck = tipY - up * Math.min(ARROW_HEAD, length * 0.6);
+  const wide = ARROW_HEAD_HALF * Math.min(1, 0.3 + length / 30);
+  const p = (dx, y) => `${(x + dx).toFixed(1)} ${y.toFixed(1)}`;
+  return `M${p(-ARROW_HALF, tailY)}L${p(-ARROW_HALF, neck)}L${p(-wide, neck)}L${p(0, tipY)}`
+    + `L${p(wide, neck)}L${p(ARROW_HALF, neck)}L${p(ARROW_HALF, tailY)}Z`;
+}
 
-/** 矢じり。根元は胴とわずかに重ねて、継ぎ目を見せない。 */
+const neckDegOf = (arc) => arc.tipDeg - arc.direction * TURN_HEAD_DEG;
+
+/** 円の矢印の胴。円に沿った太い線。 */
+export const arcPath = (arc) =>
+  `M${at(RING_R, arc.startDeg)}A${RING_R} ${RING_R} 0 0 ${arc.direction > 0 ? 1 : 0} ${at(RING_R, neckDegOf(arc))}`;
+
+/** 円の矢印の矢じり。根元は胴とわずかに重ねて、継ぎ目を見せない。 */
 export function headPath(arc) {
-  const half = arc.thickness * RING_R * 1.05;
-  const base = arc.endDeg - arc.direction * 0.3;
+  const half = TURN_WIDTH * 1.2;
+  const base = neckDegOf(arc) - arc.direction * 0.3;
   return `M${at(RING_R + half, base)}L${at(RING_R, arc.tipDeg)}L${at(RING_R - half, base)}Z`;
 }
 
@@ -130,11 +150,10 @@ function wire(key, path, color) {
 <g data-sk="${key}" class="sk-flow"><path d="${d}" stroke="#fff" stroke-width="10"/><path d="${d}" class="sk-flow-glow" stroke="${color.glow}" stroke-width="15" opacity=".8" filter="${url("q")}"/><path d="${d}" class="sk-flow-line" stroke="${color.line}" stroke-width="7"/><g data-sk="${key}-dots" stroke="none">${dots}</g></g>`;
 }
 
-const ticks = Array.from({ length: 72 }, (_, k) =>
-  `<path d="M${at(RING_R - 7, k * 5)}L${at(RING_R + 7, k * 5)}" stroke-width="${k % 9 ? 1.2 : 2.2}"/>`).join("");
-const ring = `<circle r="${RING_R}" fill="none" stroke="#dfe4e8" stroke-width="1.5"/><g stroke="#b9c2c9">${ticks}</g>`
-  + [0, 1, 2, 3].map((i) =>
-    `<g data-sk="arc${i}" display="none"><path fill="none" stroke="#fff"/><path fill="none"/><path/></g>`).join("");
+const turn = `<g data-sk="turn" display="none">${[0, 1].map((i) =>
+  `<g data-sk="turn${i}"><path fill="none" stroke="#fff" stroke-width="${TURN_WIDTH + 5}"/><path fill="none" stroke-width="${TURN_WIDTH}"/><path/></g>`).join("")}</g>`;
+const arrows = [0, 1, 2, 3].map((i) =>
+  `<path data-sk="arrow${i}" display="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" paint-order="stroke"/>`).join("");
 
 const wheelTexts = [0, 1, 2, 3].map((i) => {
   const left = i % 2 === 0, x = left ? -218 : 218, y = i < 2 ? -206 : 200;
@@ -145,13 +164,13 @@ const gMeter = `<g transform="translate(-150 5)"><circle r="31" fill="#fff" stro
 const split = `<g transform="translate(152 5)" text-anchor="middle"><text class="sk-sub" y="-8">前:後</text><text data-sk="split" class="sk-split" y="13">—</text></g>`;
 
 const shape = `M0-234${HALF}Z`;
-const SVG = `<svg viewBox="-222 -246 444 492" role="img" aria-label="真上から見た T33。中のモーター、エンジン、電池の働きと、四輪の力の向き">${DEFS}${ring}
+const SVG = `<svg viewBox="-222 -246 444 492" role="img" aria-label="真上から見た T33。中のモーター、エンジン、電池の働きと、四輪の力の向き">${DEFS}
 <path d="M-84-206C-50-226 50-226 84-206L92 200C60 246-60 246-92 200Z" fill="#6d7880" opacity=".28" filter="${url("s")}" transform="translate(0 7)"/>
 ${mirror(`<path d="${shape}" fill="#fff"/>`)}${axle(-135, 22)}${axle(135.5, 26)}${frame}${shell}
 <rect x="-24" y="-120" width="48" height="17" rx="4" fill="${url("m")}" stroke="#4c575f"/>
 ${motor("front", "BM46", -53, -157, 50, 36, -166)}${engine}${motor("rear", "MM48", -27, 117, 54, 37, 169)}${battery}
 ${wire("wire-front", FRONT_PATH, MOTOR)}${wire("wire-gen", GENERATOR_PATH, ENGINE)}${wire("wire-rear", REAR_PATH, MOTOR)}
-${wheelTexts}${gMeter}${split}</svg>`;
+${arrows}${turn}${wheelTexts}${gMeter}${split}</svg>`;
 
 /** 車の図の SVG 全体。 */
 export const skeletonCarSvg = () => SVG;
@@ -196,25 +215,33 @@ export function createSkeletonCar(root) {
     });
   }
 
-  function drawArcs(state, forces) {
+  /** 前後の力。モーターの向きと大きさがそのまま読めるよう、輪の横にまっすぐ描く。 */
+  function drawArrows(state, forces) {
     const isInner = state ? innerWheelPredicate(state) : null;
     for (let i = 0; i < 4; i++) {
-      const g = el[`arc${i}`];
-      const arc = state && forces ? wheelArcOf(i, forces[i]) : null;
-      set(g, "display", arc ? "inline" : "none");
-      if (!arc) continue;
-      const [halo, body, head] = g.children;
-      const color = isInner(i) ? COLOR.inner : COLOR.outer;
-      const width = arc.thickness * RING_R;
+      const node = el[`arrow${i}`];
+      const arrow = state && forces ? wheelArrowOf(i, forces[i]) : null;
+      set(node, "display", arrow ? "inline" : "none");
+      if (!arrow) continue;
+      set(node, "d", arrowPath(arrow));
+      set(node, "fill", isInner(i) ? COLOR.inner : COLOR.outer);
+    }
+  }
+
+  /** 車を回す力。左右に差が出たときだけ現れる。 */
+  function drawTurn(arcs) {
+    set(el.turn, "display", arcs ? "inline" : "none");
+    if (!arcs) return;
+    arcs.forEach((arc, i) => {
+      const [halo, body, head] = el[`turn${i}`].children;
+      const color = arc.inner ? COLOR.inner : COLOR.outer;
       const d = arcPath(arc);
       set(halo, "d", d);
-      set(halo, "stroke-width", (width + 5).toFixed(1));
       set(body, "d", d);
-      set(body, "stroke-width", width.toFixed(1));
       set(body, "stroke", color);
       set(head, "d", headPath(arc));
       set(head, "fill", color);
-    }
+    });
   }
 
   function drawG(state, tMs) {
@@ -249,7 +276,8 @@ export function createSkeletonCar(root) {
     toggle(root, "sk-brake", flow.brakeLight);
 
     const state = e4orceStateOf(sample);
-    drawArcs(state, wheelForcesOf(sample));
+    drawArrows(state, wheelForcesOf(sample));
+    drawTurn(state ? turnArcsOf(sample) : null);
     drawG(state, tMs);
     wheelTextsOf(state).forEach((w, i) => {
       set(el[`speed${i}`], "text", w.speed);

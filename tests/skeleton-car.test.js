@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { skeletonCarSvg, arcPath, headPath, wheelTextsOf, isRegen } from "../js/skeleton-car.js";
+import { skeletonCarSvg, arcPath, arrowPath, headPath, wheelTextsOf, isRegen } from "../js/skeleton-car.js";
 import { FLOW_DRIVE, FLOW_NONE, FLOW_REGEN } from "../js/energy-flow.js";
-import { e4orceStateOf, wheelArcOf, ACCEL_G_CENTER, WHEEL_FL } from "../js/e4orce-topview.js";
+import { e4orceStateOf, wheelArrowOf, turnArcsOf, ACCEL_G_CENTER, WHEEL_FL } from "../js/e4orce-topview.js";
 
 test("機械には型式を書き、「前」「後」「発電」の札は出さない", () => {
   const texts = [...skeletonCarSvg().matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);
@@ -22,10 +22,17 @@ test("参照している色やぼかしの定義は全部 SVG の中にある", 
 });
 
 test("矢印の形は数値だけでできている(NaN を描かない)", () => {
-  for (const f of [0.15, 0.6, 1, -0.4, -1]) {
-    const arc = wheelArcOf(WHEEL_FL, f);
-    assert.ok(!/NaN|undefined/.test(arcPath(arc) + headPath(arc)));
+  for (const f of [0.07, 0.6, 1, -0.4, -1]) {
+    assert.ok(!/NaN|undefined/.test(arrowPath(wheelArrowOf(WHEEL_FL, f))));
   }
+  const arcs = turnArcsOf({
+    hasCan: true, steeringDeg: -280, leftLag: -0.04, frontRpm: 700, wheelKmh: [12, 10, 11, 9],
+  });
+  for (const arc of arcs) assert.ok(!/NaN|undefined/.test(arcPath(arc) + headPath(arc)));
+});
+
+test("円は最初は隠しておく(左右差が出たときだけ現れる)", () => {
+  assert.match(skeletonCarSvg(), /data-sk="turn" display="none"/);
 });
 
 test("四輪の数値は、取れなければ --- にする", () => {

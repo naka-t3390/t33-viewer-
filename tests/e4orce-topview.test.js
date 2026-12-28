@@ -2,12 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   turnRadiusFor, ackermannFactors, slipFraction,
-  wheelRingAngleDeg, ringForwardSign, wheelArcSpanDeg, arcThicknessRatio, wheelArcOf, trailDots,
+  wheelArrowOf, turnArcsOf, trailDots,
   e4orceStateOf, centerOfGravityOffset, CenterOfGravityTrail,
   WHEEL_FL, WHEEL_FR, WHEEL_RL, WHEEL_RR,
   ACCEL_G_CENTER, CG_FULL_LATERAL_G, CG_FULL_LONGITUDINAL_COUNTS,
   WHEELBASE_M, TRACK_M, STEERING_GEAR_RATIO,
-  wheelForcesOf, innerBrakeOf, innerWheelPredicate, FRONT_FULL_TORQUE_NM, REAR_FULL_TORQUE_NM,
+  wheelForcesOf, innerBrakeOf, innerWheelPredicate, FULL_TORQUE_NM,
 } from "../js/e4orce-topview.js";
 
 const near = (actual, expected, tol = 1e-6, label = "") =>
@@ -76,60 +76,49 @@ test("停車中(基準 0)はゼロ割りを避けて 0 を返す", () => {
   assert.equal(slipFraction(0.5, -1), 0);
 });
 
-test("効いていない(0.15 未満)なら弧は長さも太さも 0 にして何も描かない", () => {
-  assert.equal(wheelArcSpanDeg(0.14), 0);
-  assert.equal(arcThicknessRatio(0.14), 0);
-  assert.ok(wheelArcSpanDeg(0.15) > 0);
-  assert.ok(arcThicknessRatio(0.15) > 0);
+test("直線の矢印の長さはトルクに比例し、前後で同じ物差しを使う(120Nm で最大)", () => {
+  const len = (slot, nm) => { const a = wheelArrowOf(slot, nm / FULL_TORQUE_NM); return Math.abs(a.tipY - a.tailY); };
+  near(len(WHEEL_FL, 98) / len(WHEEL_RL, 42), 98 / 42, 1e-9, "前後の比");
+  near(len(WHEEL_FL, 120), 120, 1e-9, "最大");
+  near(len(WHEEL_FL, 300), 120, 1e-9, "振り切れても超えない");
 });
 
-test("弧の長さは 22〜44 度(隣の弧とも車体とも重ならない)", () => {
-  near(wheelArcSpanDeg(0.5), 33, 1e-9, "半分");
-  assert.equal(wheelArcSpanDeg(1), 44);
-  assert.equal(wheelArcSpanDeg(5), 44); // 振り切れても超えない
-});
-
-test("弧の太さは 0.045〜0.11(円の半径に対する割合)で、強いほど太い", () => {
-  near(arcThicknessRatio(0.15), 0.045 + 0.065 * 0.15, 1e-9, "下端付近");
-  near(arcThicknessRatio(1), 0.11, 1e-9, "上限");
-});
-
-test("四輪の弧の中心は左右対称・前後対称で、車の前は真上(270 度)", () => {
-  const [fl, fr, rl, rr] = [WHEEL_FL, WHEEL_FR, WHEEL_RL, WHEEL_RR].map(wheelRingAngleDeg);
-  assert.equal(270 - fl, fr - 270, "前の左右");
-  assert.equal(rl - 90, 90 - rr, "後ろの左右");
-  assert.equal(fl - 180, 180 - rl, "左の前後");
-});
-
-test("駆動は前向き、引きずりは後ろ向きに矢じりが付く(左右とも)", () => {
-  const tipY = (slot, f) => Math.sin((wheelArcOf(slot, f).tipDeg * Math.PI) / 180);
-  const midY = (slot) => Math.sin((wheelRingAngleDeg(slot) * Math.PI) / 180);
+test("前向きの力は上(車の前)、後ろ向きの力は下へ伸びる。輪の真横が中央", () => {
   for (const slot of [WHEEL_FL, WHEEL_FR, WHEEL_RL, WHEEL_RR]) {
-    assert.ok(tipY(slot, 1) < midY(slot), `${slot}: 駆動は上(前)へ`);
-    assert.ok(tipY(slot, -1) > midY(slot), `${slot}: 引きずりは下(後ろ)へ`);
+    const fwd = wheelArrowOf(slot, 0.5), back = wheelArrowOf(slot, -0.5);
+    assert.ok(fwd.tipY < fwd.tailY && back.tipY > back.tailY);
+    near((fwd.tipY + fwd.tailY) / 2, slot === WHEEL_FL || slot === WHEEL_FR ? -135 : 135, 1e-9, "中央");
   }
+  assert.equal(wheelArrowOf(WHEEL_FL, 0.5).x, -wheelArrowOf(WHEEL_FR, 0.5).x);
 });
 
-test("効いていない輪には矢印を出さない", () => {
-  assert.equal(wheelArcOf(WHEEL_FL, 0.1), null);
-  assert.equal(wheelArcOf(WHEEL_FL, 0), null);
+test("8Nm 未満の軸には矢印を出さない", () => {
+  assert.equal(wheelArrowOf(WHEEL_FL, 7.9 / FULL_TORQUE_NM), null);
+  assert.equal(wheelArrowOf(WHEEL_FL, 0), null);
+  assert.ok(wheelArrowOf(WHEEL_FL, 8 / FULL_TORQUE_NM));
+  assert.ok(wheelArrowOf(WHEEL_FL, -8 / FULL_TORQUE_NM));
 });
 
-test("振り切れても、矢じりを含めて隣の輪の弧と重ならない", () => {
-  const range = (slot, f) => { const a = wheelArcOf(slot, f); return [a.startDeg, a.tipDeg].sort((x, y) => x - y); };
-  for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-    assert.ok(range(WHEEL_RL, a)[1] < range(WHEEL_FL, b)[0], `左 ${a}/${b}`);
-  }
+test("左右差がなければ円は出さない(まっすぐの加減速、ふだんの旋回)", () => {
+  assert.equal(turnArcsOf(forceSample({ frontTorqueNm: -98, rearTorqueNm: -42 })), null);
+  assert.equal(turnArcsOf(forceSample({ steeringDeg: -280, leftLag: -0.02 })), null);
+  assert.equal(turnArcsOf(null), null);
 });
 
-test("前方へ向かう回り方は左右で符号が逆(リングが円だから)", () => {
-  assert.equal(ringForwardSign(WHEEL_FL), 1);
-  assert.equal(ringForwardSign(WHEEL_RL), 1);
-  assert.equal(ringForwardSign(WHEEL_FR), -1);
-  assert.equal(ringForwardSign(WHEEL_RR), -1);
+test("円は車が回される向き。右旋回なら時計回り、左旋回なら反時計回り", () => {
+  const right = turnArcsOf(forceSample({ steeringDeg: -280, leftLag: -0.05 }));
+  const left = turnArcsOf(forceSample({ steeringDeg: 280, leftLag: 0.05 }));
+  assert.deepEqual(right.map((a) => a.direction), [1, 1]);
+  assert.deepEqual(left.map((a) => a.direction), [-1, -1]);
+  // 内輪の側だけがオレンジ。並びは左、右
+  assert.deepEqual(right.map((a) => a.inner), [false, true]);
+  assert.deepEqual(left.map((a) => a.inner), [true, false]);
 });
 
-// ---- 状態の組み立て ----
+test("円の矢印は左右差が大きいほど長い", () => {
+  const span = (lag) => { const [a] = turnArcsOf(forceSample({ steeringDeg: -280, leftLag: lag })); return Math.abs(a.tipDeg - a.startDeg); };
+  assert.ok(span(-0.05) > span(-0.035));
+});
 
 test("舵角か四輪が欠けていれば null(データ待ちを出す)", () => {
   assert.equal(e4orceStateOf(null), null);
@@ -267,15 +256,14 @@ test("残像は新しいものほど濃く、決めた数を超えない", () =>
 const forceSample = (over = {}) => sampleOf({ frontTorqueNm: 0, rearTorqueNm: 0, frontRpm: 600, ...over });
 
 test("加速は 4 本とも前向き、減速は 4 本とも後ろ向き。左右は同じ大きさ", () => {
-  const drive = wheelForcesOf(forceSample({ frontTorqueNm: 55, rearTorqueNm: 35 }));
-  assert.deepEqual(drive, [0.5, 0.5, 0.5, 0.5]);
-  const brake = wheelForcesOf(forceSample({ frontTorqueNm: -55, rearTorqueNm: -35 }));
-  assert.deepEqual(brake, [-0.5, -0.5, -0.5, -0.5]);
+  const drive = wheelForcesOf(forceSample({ frontTorqueNm: 60, rearTorqueNm: 30 }));
+  assert.deepEqual(drive, [0.5, 0.5, 0.25, 0.25]);
+  const brake = wheelForcesOf(forceSample({ frontTorqueNm: -60, rearTorqueNm: -30 }));
+  assert.deepEqual(brake, [-0.5, -0.5, -0.25, -0.25]);
 });
 
-test("前 110Nm、後 70Nm で最大になり、それ以上は超えない", () => {
-  assert.equal(FRONT_FULL_TORQUE_NM, 110);
-  assert.equal(REAR_FULL_TORQUE_NM, 70);
+test("前後とも 120Nm で最大になり、それ以上は超えない", () => {
+  assert.equal(FULL_TORQUE_NM, 120);
   assert.deepEqual(wheelForcesOf(forceSample({ frontTorqueNm: 300, rearTorqueNm: -300 })), [1, 1, -1, -1]);
 });
 

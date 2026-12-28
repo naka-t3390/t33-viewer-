@@ -1,7 +1,9 @@
 // e-4ORCE の計算。車輪速から四輪それぞれの働きと、荷重のかかる向きを出す。
 //
-//  - 四輪の弧: 前後モーターのトルクと、内輪のブレーキの推定から出した力を、
-//    車を囲む円に沿って力の向きへ伸びる矢印にする。**内輪がオレンジ、外輪が青**
+//  - 四輪の直線の矢印: 前後モーターのトルクと、内輪のブレーキの推定から出した力。
+//    前後の力なので、車の前後の向きにまっすぐ描く
+//  - 円の矢印: 内輪のブレーキで左右に差が出て、**車を回す力が働いたときだけ**描く
+//    (どちらも内輪がオレンジ、外輪が青)
 //  - 荷重の点(赤)と残像: 旋回横G と前後G から荷重のかかる方向を出す
 //
 // ここは**計算だけ**を持ち、描くのは `skeleton-car.js`。
@@ -24,9 +26,16 @@ export const WHEEL_FR = 1;
 export const WHEEL_RL = 2;
 export const WHEEL_RR = 3;
 
-/** 矢印が最大になる軸トルク(Nm)。2026-12-28 の 3 走行で上位約 2% の大きさ。 */
-export const FRONT_FULL_TORQUE_NM = 110;
-export const REAR_FULL_TORQUE_NM = 70;
+/**
+ * 矢印が最大になる軸トルク(Nm)。前後の力の差がそのまま長さの差に見えるよう、
+ * 前後で同じ物差しを使う。12 月の 11 走行では、走行中の 98% が前後ともこの内側だった。
+ */
+export const FULL_TORQUE_NM = 120;
+/** これ未満のトルクは「効いていない」とみなして矢印を出さない(Nm)。 */
+const NEUTRAL_TORQUE_NM = 8;
+/** 内輪のブレーキが最大のときに、内側の輪から引く力(Nm)。推定なので大きさは目安。 */
+const INNER_BRAKE_FRONT_NM = 110;
+const INNER_BRAKE_REAR_NM = 70;
 /** これ未満のハンドル角では、内輪・外輪を分けない(矢印は 4 本とも青)。 */
 const TURNING_STEERING_DEG = 20;
 /** これ未満の速度では、内輪のブレーキを推定しない。 */
@@ -39,17 +48,14 @@ const INNER_LAG_FULL = 0.05;
 /** 塗りが振り切れるスリップ量(基準速度に対する割合)。3% で「はっきり効いている」。 */
 export const SLIP_FULL_SCALE = 0.03;
 
-/** これ未満は「効いていない」とみなして何も描かない。 */
-export const ARC_NEUTRAL_THRESHOLD = 0.15;
-const ARC_MIN_THICKNESS = 0.045;
-const ARC_MAX_THICKNESS = 0.11;
-/** 弧の角度。最大でも隣の輪の弧とも、円を横切る車体とも重ならない長さにしてある。 */
-const ARC_MIN_DEG = 22;
-const ARC_MAX_DEG = 44;
-/** 車の真横(180 度)から、弧の中心までの角度。 */
-const ARC_CENTER_FROM_SIDE_DEG = 34;
-/** 矢じりの長さ(度)。太さ(円の半径に対する割合)に掛ける。 */
-const HEAD_DEG_PER_THICKNESS = 85;
+/** 直線の矢印を置く場所(cm)。車の中心から、輪の真横まで。 */
+const ARROW_X_CM = 132;
+const AXLE_Y_CM = 135;
+/** 直線の矢印の最大の長さ(cm)。1Nm が 1cm になる。 */
+const ARROW_FULL_CM = 120;
+/** 円の矢印の角度。左右差が小さいときと、最大のとき。 */
+const TURN_MIN_DEG = 36;
+const TURN_MAX_DEG = 70;
 
 /** 前後G の中心(未校正)。 */
 export const ACCEL_G_CENTER = 31959;
@@ -102,44 +108,36 @@ export function slipFraction(slipKmh, referenceKmh) {
   return clamp(slipKmh / referenceKmh / SLIP_FULL_SCALE, -1, 1);
 }
 
-/** 円の上での、四輪の弧の中心(度)。車の前は真上(270 度)。 */
-export function wheelRingAngleDeg(slot) {
-  const d = ARC_CENTER_FROM_SIDE_DEG;
-  if (slot === WHEEL_FL) return 180 + d;
-  if (slot === WHEEL_FR) return 360 - d;
-  if (slot === WHEEL_RL) return 180 - d;
-  return d;
+/**
+ * その輪の直線の矢印。`force` は -1〜+1 で、正が前向き、負が後ろ向き。効いていなければ null。
+ * 単位は cm で、車の中心が原点、y は下(=後ろ)が正。輪の真横を中央にして伸びる。
+ */
+export function wheelArrowOf(slot, force) {
+  // 境目ちょうどの値を、小数の誤差で落とさない
+  if (Math.abs(force) * FULL_TORQUE_NM < NEUTRAL_TORQUE_NM - 1e-9) return null;
+  const half = (clamp(force, -1, 1) * ARROW_FULL_CM) / 2;
+  const onLeft = slot === WHEEL_FL || slot === WHEEL_RL;
+  const center = slot === WHEEL_FL || slot === WHEEL_FR ? -AXLE_Y_CM : AXLE_Y_CM;
+  return { x: onLeft ? -ARROW_X_CM : ARROW_X_CM, tailY: center + half, tipY: center - half };
 }
 
-/** リング上で「車の前方」がどちら回りかの符号。左右で逆になるのはリングが円だから。 */
-export const ringForwardSign = (slot) => (slot === WHEEL_FL || slot === WHEEL_RL ? 1 : -1);
-
-/** 力の大きさ(0〜1)を弧の長さ(度)に直す。効いていなければ 0。 */
-export const wheelArcSpanDeg = (magnitude) =>
-  magnitude < ARC_NEUTRAL_THRESHOLD
-    ? 0
-    : ARC_MIN_DEG + (ARC_MAX_DEG - ARC_MIN_DEG) * Math.min(1, magnitude);
-
-/** 力の大きさを弧の太さ(リング半径に対する割合)に直す。効いていなければ 0。 */
-export const arcThicknessRatio = (magnitude) =>
-  magnitude < ARC_NEUTRAL_THRESHOLD
-    ? 0
-    : ARC_MIN_THICKNESS + (ARC_MAX_THICKNESS - ARC_MIN_THICKNESS) * Math.min(1, magnitude);
-
 /**
- * その輪の矢印の形。`fraction` は -1〜+1 で、正が前向き、負が後ろ向き。
- * 効いていなければ null。胴は `startDeg` → `endDeg`、矢じりの先は `tipDeg`。
+ * 車を回す力の、円に沿った 2 本の矢印(左、右の順)。左右差が出ていなければ null。
+ * `direction` は車が回される向きで、+1 が時計回り(右旋回)。
  */
-export function wheelArcOf(slot, fraction) {
-  const magnitude = Math.abs(fraction);
-  const span = wheelArcSpanDeg(magnitude);
-  if (span === 0) return null;
-  const thickness = arcThicknessRatio(magnitude);
-  const direction = ringForwardSign(slot) * (fraction >= 0 ? 1 : -1);
-  const head = thickness * HEAD_DEG_PER_THICKNESS;
-  const startDeg = wheelRingAngleDeg(slot) - (direction * span) / 2;
-  const tipDeg = startDeg + direction * span;
-  return { startDeg, endDeg: tipDeg - direction * head, tipDeg, direction, thickness };
+export function turnArcsOf(sample) {
+  if (!sample || !sample.hasCan) return null;
+  const brake = innerBrakeOf(sample);
+  if (!(brake > 0)) return null;
+  const leftIsInner = sample.steeringDeg > 0;
+  const direction = leftIsInner ? -1 : 1;
+  const span = TURN_MIN_DEG + (TURN_MAX_DEG - TURN_MIN_DEG) * brake;
+  return [180, 0].map((center) => ({
+    startDeg: center - (direction * span) / 2,
+    tipDeg: center + (direction * span) / 2,
+    direction,
+    inner: (center === 180) === leftIsInner,
+  }));
 }
 
 /**
@@ -291,13 +289,14 @@ export function wheelForcesOf(sample) {
   if (!Number.isFinite(frontTorqueNm) || !Number.isFinite(rearTorqueNm)) return null;
   // ブレーキで止まっている間もトルクは残ることがある。動いていなければ矢印は出さない。
   if (!(Math.max(...sample.wheelKmh) >= MIN_MEANINGFUL_KMH)) return [0, 0, 0, 0];
-  const front = clamp(frontTorqueNm / FRONT_FULL_TORQUE_NM, -1, 1);
-  const rear = clamp(rearTorqueNm / REAR_FULL_TORQUE_NM, -1, 1);
   const brake = innerBrakeOf(sample);
   const leftIsInner = sample.steeringDeg > 0;
-  return [front, front, rear, rear].map((force, slot) => {
+  return [WHEEL_FL, WHEEL_FR, WHEEL_RL, WHEEL_RR].map((slot) => {
+    const isFront = slot === WHEEL_FL || slot === WHEEL_FR;
     const onLeft = slot === WHEEL_FL || slot === WHEEL_RL;
-    return onLeft === leftIsInner ? clamp(force - brake, -1, 1) : force;
+    const motor = isFront ? frontTorqueNm : rearTorqueNm;
+    const braking = onLeft === leftIsInner ? brake * (isFront ? INNER_BRAKE_FRONT_NM : INNER_BRAKE_REAR_NM) : 0;
+    return clamp((motor - braking) / FULL_TORQUE_NM, -1, 1);
   });
 }
 
