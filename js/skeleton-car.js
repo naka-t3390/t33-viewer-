@@ -8,7 +8,7 @@
 // 単位は cm。中心が原点、x が右、y が下(=後ろ)。
 
 import {
-  GENERATOR_PATH, FRONT_PATH, REAR_PATH, FLOW_DRIVE, FLOW_NONE, energyFlowStateOf, flowDots,
+  GENERATOR_PATH, FRONT_PATH, REAR_PATH, FLOW_DRIVE, FLOW_NONE, FLOW_REGEN, energyFlowStateOf, flowDots,
 } from "./energy-flow.js";
 import {
   e4orceStateOf, wheelForcesOf, wheelArcOf, innerWheelPredicate, centerOfGravityOffset,
@@ -25,6 +25,7 @@ const TRAIL_DOTS = 12;
 const FLOW_DOTS = 8;
 
 const COLOR = { inner: "#e69a1c", outer: "#2f86d6" };
+// 青=モーターの出力、黄=エンジンの発電とモーターの回生(どちらも電池へ入る電気)
 const MOTOR = { line: "#0067c5", glow: "#5ab4ff" };
 const ENGINE = { line: "#d68c00", glow: "#ffcd28" };
 
@@ -47,6 +48,9 @@ export function headPath(arc) {
   return `M${at(RING_R + half, base)}L${at(RING_R, arc.tipDeg)}L${at(RING_R - half, base)}Z`;
 }
 
+/** 回生中か(車輪から電池へ流れている)。黄色にする判断はここだけで行う。 */
+export const isRegen = (flow) => flow !== null && flow.flow === FLOW_REGEN;
+
 /** 四輪の速度の文字。 */
 export function wheelTextsOf(state) {
   return [0, 1, 2, 3].map((i) =>
@@ -60,6 +64,7 @@ const DEFS = `<defs>
   <linearGradient id="sk-m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7c878f"/><stop offset=".25" stop-color="#f4f6f7"/><stop offset=".55" stop-color="#b3bdc4"/><stop offset="1" stop-color="#5a656d"/></linearGradient>
   <linearGradient id="sk-n" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6d7981"/><stop offset=".3" stop-color="#eef1f3"/><stop offset=".65" stop-color="#b9c2c8"/><stop offset="1" stop-color="#616c74"/></linearGradient>
   <linearGradient id="sk-c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#12589c"/><stop offset=".3" stop-color="#8fd0ff"/><stop offset=".6" stop-color="#2f86d6"/><stop offset="1" stop-color="#0b4680"/></linearGradient>
+  <linearGradient id="sk-r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a86200"/><stop offset=".3" stop-color="#ffe08a"/><stop offset=".6" stop-color="#e69a1c"/><stop offset="1" stop-color="#8a5a00"/></linearGradient>
   <linearGradient id="sk-t" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#171b1e"/><stop offset=".5" stop-color="#4c555c"/><stop offset="1" stop-color="#171b1e"/></linearGradient>
   <filter id="sk-s" x="-40%" y="-20%" width="180%" height="140%"><feGaussianBlur stdDeviation="8"/></filter>
   <filter id="sk-q" filterUnits="userSpaceOnUse" x="-120" y="-240" width="240" height="480"><feGaussianBlur stdDeviation="6"/></filter></defs>`;
@@ -95,14 +100,16 @@ const engine = `<g data-sk="engine" class="sk-engine">
 <circle cx="48" cy="-177" r="7.5" fill="${url("n")}" stroke="#4c575f"/><circle cx="48" cy="-177" r="2.5" fill="#353e45"/>
 <text class="sk-code" x="24" y="-190">KR15DDT</text></g>`;
 
-/** モーター 1 基。働いている間だけ巻線が青くなる。 */
+/** モーター 1 基。働いている間だけ巻線に色が付く(出力は青、回生は黄)。 */
 function motor(key, code, x, y, w, h, textY) {
   const coils = Array.from({ length: Math.floor((w - 16) / 4) }, (_, k) =>
     `M${x + 10 + k * 4} ${y + 2}V${y + h - 2}`).join("");
   return `<g data-sk="${key}" class="sk-motor">
 <rect class="sk-glow" x="${x - 3}" y="${y - 3}" width="${w + 6}" height="${h + 6}" rx="9" fill="${MOTOR.glow}" filter="${url("q")}"/>
+<rect class="sk-glow-r" x="${x - 3}" y="${y - 3}" width="${w + 6}" height="${h + 6}" rx="9" fill="${ENGINE.glow}" filter="${url("q")}"/>
 <rect class="sk-case" x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${url("m")}"/>
 <rect class="sk-coil" x="${x + 8}" y="${y + 1.5}" width="${w - 16}" height="${h - 3}" fill="${url("c")}"/>
+<rect class="sk-coil-r" x="${x + 8}" y="${y + 1.5}" width="${w - 16}" height="${h - 3}" fill="${url("r")}"/>
 <path class="sk-wind" d="${coils}" stroke-width=".9"/>
 <text class="sk-code" x="${x + w / 2}" y="${textY}">${code}</text></g>`;
 }
@@ -120,7 +127,7 @@ function wire(key, path, color) {
   const d = `M${path.map((p) => p.join(" ")).join("L")}`;
   const dots = Array.from({ length: FLOW_DOTS }, () => '<circle r="0" fill="#fff"/>').join("");
   return `<path d="${d}" class="sk-wire0"/><path d="${d}" class="sk-wire1"/>
-<g data-sk="${key}" class="sk-flow"><path d="${d}" stroke="#fff" stroke-width="10"/><path d="${d}" stroke="${color.glow}" stroke-width="15" opacity=".8" filter="${url("q")}"/><path d="${d}" stroke="${color.line}" stroke-width="7"/><g data-sk="${key}-dots" stroke="none">${dots}</g></g>`;
+<g data-sk="${key}" class="sk-flow"><path d="${d}" stroke="#fff" stroke-width="10"/><path d="${d}" class="sk-flow-glow" stroke="${color.glow}" stroke-width="15" opacity=".8" filter="${url("q")}"/><path d="${d}" class="sk-flow-line" stroke="${color.line}" stroke-width="7"/><g data-sk="${key}-dots" stroke="none">${dots}</g></g>`;
 }
 
 const ticks = Array.from({ length: 72 }, (_, k) =>
@@ -175,6 +182,8 @@ export function createSkeletonCar(root) {
     const on = flow !== null && flow.flow !== FLOW_NONE;
     toggle(body, "sk-on", on);
     toggle(el[key], "sk-on", on);
+    toggle(body, "sk-regen", isRegen(flow));
+    toggle(el[key], "sk-regen", isRegen(flow));
     if (!on) return;
     const dots = flowDots(path, flow, tMs / 1000);
     [...el[`${key}-dots`].children].forEach((c, i) => {

@@ -209,6 +209,8 @@ video { display:block; aspect-ratio:16/9; height:auto;
 .cockpit-panel .cp-v em { font-style: normal; font-size: 0.8em; color: var(--cp-sub); margin-left: 0.15em; }
 .cockpit-panel .cp-blue b { color: var(--cp-blue); }
 .cockpit-panel .cp-amber b { color: var(--cp-amber); }
+/* 電池へ入る電気(回生・充電)は、エンジンの発電と同じ黄色。 */
+.cockpit-panel .cp-kw.cp-charge, .cockpit-panel .cp-blue b.cp-charge { color: var(--cp-amber); }
 
 /* スケルトンの車。働いている部分だけに色が付く(図形は js/skeleton-car.js)。 */
 .cp-car text { fill: #14191e; font-size: 13px; }
@@ -217,14 +219,19 @@ video { display:block; aspect-ratio:16/9; height:auto;
 .cp-car .sk-sub { fill: #5a6670; font-size: 14px; }
 .cp-car .sk-unverified { fill: #a3acb3; }
 .cp-car .sk-code { text-anchor: middle; font-size: 14px; font-weight: 700; fill: #3b464e; paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
-.cp-car .sk-glow, .cp-car .sk-coil { display: none; }
+.cp-car .sk-glow, .cp-car .sk-coil, .cp-car .sk-glow-r, .cp-car .sk-coil-r { display: none; }
 .cp-car .sk-on .sk-glow, .cp-car .sk-on .sk-coil { display: inline; }
+.cp-car .sk-on.sk-regen .sk-glow, .cp-car .sk-on.sk-regen .sk-coil { display: none; }
+.cp-car .sk-on.sk-regen .sk-glow-r, .cp-car .sk-on.sk-regen .sk-coil-r { display: inline; }
 .cp-car .sk-case { stroke: #4c575f; stroke-width: 1.8; }
 .cp-car .sk-wind { stroke: #66727a; }
 .cp-car .sk-cyl { stroke: #8a969e; stroke-width: 1.6; }
 .cp-car .sk-motor.sk-on .sk-case { stroke: #0067c5; }
 .cp-car .sk-motor.sk-on .sk-wind { stroke: #0b4680; }
 .cp-car .sk-motor.sk-on .sk-code { fill: #00529e; }
+.cp-car .sk-motor.sk-on.sk-regen .sk-case { stroke: #c27f00; }
+.cp-car .sk-motor.sk-on.sk-regen .sk-wind { stroke: #8a5a00; }
+.cp-car .sk-motor.sk-on.sk-regen .sk-code { fill: #8a5a00; }
 .cp-car .sk-engine.sk-on .sk-case { stroke: #c27f00; }
 .cp-car .sk-engine.sk-on .sk-cyl { stroke: #ffcd28; }
 .cp-car .sk-engine.sk-on .sk-code { fill: #8a5a00; }
@@ -233,6 +240,8 @@ video { display:block; aspect-ratio:16/9; height:auto;
 .cp-car .sk-wire1 { stroke: #a9b5bd; stroke-width: 2.5; }
 .cp-car .sk-flow { display: none; }
 .cp-car .sk-flow.sk-on { display: inline; }
+.cp-car .sk-flow.sk-regen .sk-flow-glow { stroke: #ffcd28; }
+.cp-car .sk-flow.sk-regen .sk-flow-line { stroke: #d68c00; }
 /* 尾灯は普段は淡く、ブレーキか強い回生のときに赤く光る。 */
 .cp-car .sk-tail { opacity: .4; }
 .cp-car.sk-brake .sk-tail { opacity: 1; fill: #ff2a1f; fill-opacity: 1; stroke: #ff6a60; stroke-width: 4; }

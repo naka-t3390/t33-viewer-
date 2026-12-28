@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { skeletonCarSvg, arcPath, headPath, wheelTextsOf } from "../js/skeleton-car.js";
+import { skeletonCarSvg, arcPath, headPath, wheelTextsOf, isRegen } from "../js/skeleton-car.js";
+import { FLOW_DRIVE, FLOW_NONE, FLOW_REGEN } from "../js/energy-flow.js";
 import { e4orceStateOf, wheelArcOf, ACCEL_G_CENTER, WHEEL_FL } from "../js/e4orce-topview.js";
 
 test("機械には型式を書き、「前」「後」「発電」の札は出さない", () => {
@@ -31,4 +32,11 @@ test("四輪の数値は、取れなければ --- にする", () => {
   assert.deepEqual(wheelTextsOf(null)[0], { speed: "---", verified: false });
   const s = e4orceStateOf({ hasCan: true, steeringDeg: 0, accelGRaw: ACCEL_G_CENTER, wheelKmh: [31, 31, 30, 30] });
   assert.deepEqual(wheelTextsOf(s)[0], { speed: "31.0", verified: true });
+});
+
+test("黄色にするのは回生のときだけ(出力は青のまま)", () => {
+  assert.equal(isRegen({ flow: FLOW_REGEN, strength: 0.3 }), true);
+  assert.equal(isRegen({ flow: FLOW_DRIVE, strength: 0.3 }), false);
+  assert.equal(isRegen({ flow: FLOW_NONE, strength: 0 }), false);
+  assert.equal(isRegen(null), false);
 });

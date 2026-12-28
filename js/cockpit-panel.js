@@ -3,7 +3,7 @@
 // 上から: 題と時刻 → 前トルク・車速・後トルク → スケルトンの車(e-4ORCE の円つき)
 //        → ドライブモードと e-Pedal → 数値の表
 //
-// 青=モーターと電池、黄=エンジン、赤=後退や荷重の点。
+// 青=モーターの出力と放電、黄=エンジンの発電とモーターの回生(充電)、赤=後退や荷重の点。
 // ビューアのテーマには追従させない(暗い表示を選んでも計器は白のまま。2026-12-28 の指定)。
 //
 // 値の意味と「取れていない値はグレー」の約束は `cockpit-model.js` が持つ。ここは描くだけ。
@@ -29,7 +29,7 @@ const HTML = `
 <div class="cp-car" data-cp="car"></div>
 <div class="cp-modes">
   <span class="cp-tag" data-cp="shift">-</span><span class="cp-tag cp-lamp" data-cp="epedal">e-Pedal</span>
-  <span class="cp-legend"><i class="cp-dot-motor"></i>モーター<i class="cp-dot-engine"></i>エンジン</span>
+  <span class="cp-legend"><i class="cp-dot-motor"></i>出力<i class="cp-dot-engine"></i>発電・回生</span>
 </div>
 <div class="cp-grid">
   ${cell("soc", "SOC", "%", "cp-blue")}${cell("power", "電池", "kW", "cp-blue")}${cell("volt", "電圧", "V")}${cell("amp", "電流", "A")}
@@ -52,6 +52,15 @@ export function steerText(deg) {
   const n = Math.round(Math.abs(deg));
   return n === 0 ? "0°" : `${deg > 0 ? "左" : "右"}${n}°`;
 }
+
+/**
+ * 出力の文字を黄色にするか。前後の kW は負が回生。
+ * 後退の駆動はトルクが負でも出力は正なので、トルクの符号では決めない。
+ */
+export const isRegenKw = (kw) => kw.verified && Number.parseFloat(kw.text) < 0;
+
+/** 電池の文字を黄色にするか。電池の kW は正が充電。 */
+export const isChargingKw = (kw) => kw.verified && Number.parseFloat(kw.text) > 0;
 
 /**
  * パネルを `root` の中に組み立てる。
@@ -115,11 +124,14 @@ export function createCockpitPanel(root) {
     setValue(el.soc, m.battery.soc);
     setValue(el.erpm, m.engineRpm);
     setValue(el.power, m.battery.power);
+    el.power.classList.toggle("cp-charge", isChargingKw(m.battery.power));
 
     setValue(el["front-kw"], m.front.kw, " kW");
+    el["front-kw"].classList.toggle("cp-charge", isRegenKw(m.front.kw));
     setValue(el["front-tq"], m.front.torque);
     setValue(el["front-rpm"], m.front.rpm);
     setValue(el["rear-kw"], m.rear.kw, " kW");
+    el["rear-kw"].classList.toggle("cp-charge", isRegenKw(m.rear.kw));
     setValue(el["rear-tq"], m.rear.torque);
     setValue(el["rear-rpm"], m.rear.rpm);
     // 12bit の上限(±511.75Nm)に近い値は読み違いか飽和の疑いがあるので印を出す。
