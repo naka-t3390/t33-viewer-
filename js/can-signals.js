@@ -77,8 +77,22 @@ export const COCKPIT_COLS = {
   wheelRL: 20,
   wheelRR: 21,
   brakeRaw: 22,
+  yawRaw: 23,
 };
-export const COCKPIT_COL_COUNT = 23;
+export const COCKPIT_COL_COUNT = 24;
+
+/** ヨーレートの中心(カウント)。生値が大きいほど左へ回っている。 */
+const YAW_CENTER = 32000;
+/**
+ * ヨーレート 1 カウントあたりの、左右輪の速度差(km/h)。
+ * 0.002914 度/秒 × トレッド 1.590m から求まる値(0.000291)とほぼ同じで、
+ * 2026-12-28 の 3 走行の直進・旋回に合わせた実測値。
+ */
+const TRACK_KMH_PER_YAW_COUNT = 0.0003026;
+/** 左輪の遅れを平均する長さ(秒)。1 サンプルの揺れをブレーキと見誤らないため。 */
+const LAG_WINDOW_SEC = 1.0;
+/** これ未満の速度では、左右差が割合にすると大きく揺れて当てにならない。 */
+const LAG_MIN_KMH = 8.0;
 
 /**
  * グリッドが持てる行数の上限(6 時間ぶん)。
@@ -306,7 +320,31 @@ export function sampleCockpitAt(grid, t) {
     accelGRaw: at(C.accelGRaw),
     wheelKmh: [at(C.wheelFL), at(C.wheelFR), at(C.wheelRL), at(C.wheelRR)],
     brakeRaw: at(C.brakeRaw),
+    leftLag: leftLagAt(grid, row),
   };
+}
+
+/**
+ * 左の 2 輪が、車の回る速さ(ヨーレート)から求めた値よりどれだけ遅いか。車速に対する割合。
+ *
+ * 右の 2 輪が遅ければ負。直前 1 秒ぶんを平均し、1 つでも欠けていれば NaN にする。
+ * **舵角から求めない。** ハンドルを大きく切ると幾何の計算が合わず、惰行中でも 4〜5% の差が
+ * 出て、かかっていないブレーキに見えてしまう(2026-12-28 の 3 走行で確認)。
+ */
+function leftLagAt(grid, row) {
+  const n = Math.round(LAG_WINDOW_SEC * grid.hz);
+  const C = COCKPIT_COLS;
+  if (row - n + 1 < grid.firstRow) return NaN;
+  let sum = 0;
+  for (let r = row - n + 1; r <= row; r++) {
+    const at = (col) => grid.data[r * grid.colCount + col];
+    const left = (at(C.wheelFL) + at(C.wheelRL)) / 2;
+    const right = (at(C.wheelFR) + at(C.wheelRR)) / 2;
+    const kmh = (left + right) / 2;
+    if (!(kmh >= LAG_MIN_KMH)) return NaN;
+    sum += (right - left - (at(C.yawRaw) - YAW_CENTER) * TRACK_KMH_PER_YAW_COUNT) / kmh;
+  }
+  return sum / n;
 }
 
 /**
@@ -465,7 +503,9 @@ export function createCanSignalParser(startMs) {
       }
       case K_0AB: {
         const v = u16(6);
-        if (v >= 0) yaw.push({ t, raw: v });
+        if (v < 0) return;
+        yaw.push({ t, raw: v });
+        grid.set(row, C.yawRaw, v);
         return;
       }
       default:

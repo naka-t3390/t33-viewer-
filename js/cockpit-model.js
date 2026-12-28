@@ -158,8 +158,9 @@ export function cockpitModelOf(sample) {
   const hasFront = has && (ftq !== 0 || frpm !== 0);
   const hasRear = has && (rtq !== 0 || rrpm !== 0);
 
-  const frontKw = (ftq * Math.abs(frpm)) / KW_PER_NM_RPM;
-  const rearKw = (rtq * Math.abs(rrpm)) / KW_PER_NM_RPM;
+  // 後退の駆動はトルクも回転も負なので、そのまま掛ければ正(=駆動)になる。
+  const frontKw = (ftq * frpm) / KW_PER_NM_RPM;
+  const rearKw = (rtq * rrpm) / KW_PER_NM_RPM;
 
   // 前後配分は |トルク| の比。**両方 0 のときは 0:0**(データが無いだけなのに
   // 「50:50 で配分されている」と見せないため。E4orceBalance.fromTorques と同じ)。

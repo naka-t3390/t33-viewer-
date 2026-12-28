@@ -1,6 +1,6 @@
 // e-4ORCE の計算。車輪速から四輪それぞれの働きと、荷重のかかる向きを出す。
 //
-//  - 四輪の弧: 実測の車輪速から「舵角の幾何で決まるぶん」を引いた残り(スリップ)を、
+//  - 四輪の弧: 前後モーターのトルクと、内輪のブレーキの推定から出した力を、
 //    車を囲む円に沿って力の向きへ伸びる矢印にする。**内輪がオレンジ、外輪が青**
 //  - 荷重の点(赤)と残像: 旋回横G と前後G から荷重のかかる方向を出す
 //
@@ -23,6 +23,18 @@ export const WHEEL_FL = 0;
 export const WHEEL_FR = 1;
 export const WHEEL_RL = 2;
 export const WHEEL_RR = 3;
+
+/** 矢印が最大になる軸トルク(Nm)。2026-12-28 の 3 走行で上位約 2% の大きさ。 */
+export const FRONT_FULL_TORQUE_NM = 110;
+export const REAR_FULL_TORQUE_NM = 70;
+/** これ未満のハンドル角では、内輪・外輪を分けない(矢印は 4 本とも青)。 */
+const TURNING_STEERING_DEG = 20;
+/** これ未満の速度では、内輪のブレーキを推定しない。 */
+const INNER_BRAKE_MIN_KMH = 8;
+/** 内輪の遅れがこの割合を超えたらブレーキとみなす。ふだんの旋回の揺れはこの内側に収まる。 */
+const INNER_LAG_START = 0.025;
+/** 内輪の遅れがこの割合で、ブレーキの矢印が最大になる。 */
+const INNER_LAG_FULL = 0.05;
 
 /** 塗りが振り切れるスリップ量(基準速度に対する割合)。3% で「はっきり効いている」。 */
 export const SLIP_FULL_SCALE = 0.03;
@@ -115,7 +127,7 @@ export const arcThicknessRatio = (magnitude) =>
     : ARC_MIN_THICKNESS + (ARC_MAX_THICKNESS - ARC_MIN_THICKNESS) * Math.min(1, magnitude);
 
 /**
- * その輪の矢印の形。`fraction` は -1〜+1 で、正が駆動(前向き)、負が引きずり(後ろ向き)。
+ * その輪の矢印の形。`fraction` は -1〜+1 で、正が前向き、負が後ろ向き。
  * 効いていなければ null。胴は `startDeg` → `endDeg`、矢じりの先は `tipDeg`。
  */
 export function wheelArcOf(slot, fraction) {
@@ -249,9 +261,49 @@ export function trailDots(trail, nowMs, max) {
   return dots.reverse();
 }
 
-/** その輪が旋回の内側かどうか。直進中はどれも内側ではない。 */
+/**
+ * 内輪にかかっているとみなすブレーキの強さ(0〜1)。
+ *
+ * 各輪のブレーキ力は CAN から直接取れないので、車の回る速さに対する内輪の遅れ
+ * (`leftLag`)から**推定**する。弱いブレーキは誤差と見分けられず、0 になる。
+ */
+export function innerBrakeOf(sample) {
+  const { steeringDeg, leftLag, frontRpm, wheelKmh } = sample;
+  if (!(Math.abs(steeringDeg) >= TURNING_STEERING_DEG) || !Number.isFinite(leftLag)) return 0;
+  if (frontRpm < 0) return 0; // 後退中は旋回とヨーレートの関係が逆になる
+  const kmh = wheelKmh.reduce((sum, v) => sum + v, 0) / wheelKmh.length;
+  if (!(kmh >= INNER_BRAKE_MIN_KMH)) return 0;
+  const lag = steeringDeg > 0 ? leftLag : -leftLag;
+  return clamp((lag - INNER_LAG_START) / (INNER_LAG_FULL - INNER_LAG_START), 0, 1);
+}
+
+/**
+ * 四輪それぞれが車を押す力(-1〜+1)。正が前向き、負が後ろ向き。並びは FL/FR/RL/RR。
+ *
+ * 向きと大きさは前後モーターのトルクで決まり、左右は同じになる。内輪にブレーキが
+ * かかっているときだけ、内側の 2 輪に後ろ向きの力を足す。トルクの符号は**車に対する
+ * 力の向き**なので、後退の駆動(トルクが負)はそのまま後ろ向きになる。
+ * 前後のトルクが揃って取れていなければ null(もっともらしい矢印を描かない)。
+ */
+export function wheelForcesOf(sample) {
+  if (!sample || !sample.hasCan) return null;
+  const { frontTorqueNm, rearTorqueNm } = sample;
+  if (!Number.isFinite(frontTorqueNm) || !Number.isFinite(rearTorqueNm)) return null;
+  // ブレーキで止まっている間もトルクは残ることがある。動いていなければ矢印は出さない。
+  if (!(Math.max(...sample.wheelKmh) >= MIN_MEANINGFUL_KMH)) return [0, 0, 0, 0];
+  const front = clamp(frontTorqueNm / FRONT_FULL_TORQUE_NM, -1, 1);
+  const rear = clamp(rearTorqueNm / REAR_FULL_TORQUE_NM, -1, 1);
+  const brake = innerBrakeOf(sample);
+  const leftIsInner = sample.steeringDeg > 0;
+  return [front, front, rear, rear].map((force, slot) => {
+    const onLeft = slot === WHEEL_FL || slot === WHEEL_RL;
+    return onLeft === leftIsInner ? clamp(force - brake, -1, 1) : force;
+  });
+}
+
+/** その輪が旋回の内側かどうか。ほぼ直進ならどれも内側ではない。 */
 export function innerWheelPredicate(state) {
-  if (state.turnRadiusM === null || state.turnRadiusM === undefined) return () => false;
+  if (Math.abs(state.steeringDegrees) < TURNING_STEERING_DEG) return () => false;
   const leftIsInner = state.steeringDegrees > 0;
   return (slot) => (slot === WHEEL_FL || slot === WHEEL_RL) === leftIsInner;
 }

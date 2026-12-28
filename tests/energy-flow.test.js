@@ -87,10 +87,15 @@ test("前後モーターは トルク × |回転| ÷ 9549 の符号で向きが�
   assert.equal(regen.rear.flow, FLOW_REGEN);
 });
 
-test("後退(回転が負)でも向きはトルクの符号で決まる", () => {
-  // 後退の駆動: トルク正・回転負 → 給電
-  const s = energyFlowStateOf(sampleOf({ frontTorqueNm: 40, frontRpm: -270.5 }));
+test("後退(回転が負)の駆動はトルクも負で、給電になる", () => {
+  // 2026-12-28 の実測: 後退で加速中の 221 点は、すべて前トルクが負だった
+  const s = energyFlowStateOf(sampleOf({ frontTorqueNm: -40, frontRpm: -270.5 }));
   assert.equal(s.front.flow, FLOW_DRIVE);
+});
+
+test("後退中に前向きのトルクが出ていれば回生になる", () => {
+  const s = energyFlowStateOf(sampleOf({ frontTorqueNm: 40, frontRpm: -270.5 }));
+  assert.equal(s.front.flow, FLOW_REGEN);
 });
 
 test("ブレーキランプは踏力があるとき、または強い回生のときに点く", () => {

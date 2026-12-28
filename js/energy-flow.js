@@ -50,8 +50,11 @@ export function flowFromKw(kw) {
   };
 }
 
-/** 後退時も回転数の絶対値で出力を出す(向きはトルクの符号で決まる)。 */
-const axleOf = (torqueNm, rpm) => flowFromKw((torqueNm * Math.abs(rpm)) / NM_RPM_PER_KW);
+/**
+ * トルクと回転の積がそのまま出力になる。後退の駆動は両方とも負なので、出力は正になる
+ * (2026-12-28 の実測)。回転の絶対値を取ると、後退の駆動が回生に見えてしまう。
+ */
+const axleOf = (torqueNm, rpm) => flowFromKw((torqueNm * rpm) / NM_RPM_PER_KW);
 
 /**
  * 電池の 6 段それぞれの塗り具合(0〜1)。取れなければ null。

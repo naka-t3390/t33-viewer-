@@ -7,6 +7,7 @@ import {
   WHEEL_FL, WHEEL_FR, WHEEL_RL, WHEEL_RR,
   ACCEL_G_CENTER, CG_FULL_LATERAL_G, CG_FULL_LONGITUDINAL_COUNTS,
   WHEELBASE_M, TRACK_M, STEERING_GEAR_RATIO,
+  wheelForcesOf, innerBrakeOf, innerWheelPredicate, FRONT_FULL_TORQUE_NM, REAR_FULL_TORQUE_NM,
 } from "../js/e4orce-topview.js";
 
 const near = (actual, expected, tol = 1e-6, label = "") =>
@@ -259,4 +260,78 @@ test("残像は新しいものほど濃く、決めた数を超えない", () =>
   const dots = trailDots(trail, 1400, 12);
   assert.ok(dots.length > 0 && dots.length <= 12, `${dots.length}`);
   assert.ok(dots[dots.length - 1].fresh > dots[0].fresh);
+});
+
+// ---- 矢印の元になる力(前後トルクと、内輪のブレーキの推定) ----
+
+const forceSample = (over = {}) => sampleOf({ frontTorqueNm: 0, rearTorqueNm: 0, frontRpm: 600, ...over });
+
+test("加速は 4 本とも前向き、減速は 4 本とも後ろ向き。左右は同じ大きさ", () => {
+  const drive = wheelForcesOf(forceSample({ frontTorqueNm: 55, rearTorqueNm: 35 }));
+  assert.deepEqual(drive, [0.5, 0.5, 0.5, 0.5]);
+  const brake = wheelForcesOf(forceSample({ frontTorqueNm: -55, rearTorqueNm: -35 }));
+  assert.deepEqual(brake, [-0.5, -0.5, -0.5, -0.5]);
+});
+
+test("前 110Nm、後 70Nm で最大になり、それ以上は超えない", () => {
+  assert.equal(FRONT_FULL_TORQUE_NM, 110);
+  assert.equal(REAR_FULL_TORQUE_NM, 70);
+  assert.deepEqual(wheelForcesOf(forceSample({ frontTorqueNm: 300, rearTorqueNm: -300 })), [1, 1, -1, -1]);
+});
+
+test("後退の駆動は 4 本とも後ろ向き(所有者が指摘した 2026-12-28 の場面)", () => {
+  const f = wheelForcesOf(forceSample({
+    frontTorqueNm: -33.5, rearTorqueNm: -11.5, frontRpm: -40.5, steeringDeg: 83, leftLag: 0.2,
+  }));
+  assert.ok(f.every((v) => v < 0), `${f}`);
+  assert.equal(f[WHEEL_FL], f[WHEEL_FR]);
+});
+
+test("前後のトルクが揃って取れていなければ力は出さない", () => {
+  assert.equal(wheelForcesOf(forceSample({ frontTorqueNm: NaN })), null);
+  assert.equal(wheelForcesOf(forceSample({ rearTorqueNm: undefined })), null);
+  assert.equal(wheelForcesOf(null), null);
+});
+
+test("ふだんの旋回(遅れ 2.5% 以下)では内輪のブレーキとみなさない", () => {
+  assert.equal(innerBrakeOf(forceSample({ steeringDeg: -280, leftLag: -0.02 })), 0);
+  assert.equal(innerBrakeOf(forceSample({ steeringDeg: -280, leftLag: 0.04 })), 0, "外輪が遅い");
+  assert.equal(innerBrakeOf(forceSample({ steeringDeg: -280, leftLag: NaN })), 0, "取れていない");
+});
+
+test("右旋回で右輪がはっきり遅れたら、右の 2 本だけ後ろ向きになる", () => {
+  const f = wheelForcesOf(forceSample({
+    steeringDeg: -280, leftLag: -0.05, frontTorqueNm: 38.5, rearTorqueNm: 24.5,
+  }));
+  assert.ok(f[WHEEL_FL] > 0 && f[WHEEL_RL] > 0, "外輪は前向きのまま");
+  assert.ok(f[WHEEL_FR] < 0 && f[WHEEL_RR] < 0, "内輪は後ろ向き");
+});
+
+test("左旋回では左が内輪になる", () => {
+  const f = wheelForcesOf(forceSample({ steeringDeg: 280, leftLag: 0.05 }));
+  assert.ok(f[WHEEL_FL] < 0 && f[WHEEL_RL] < 0);
+  assert.equal(f[WHEEL_FR], 0);
+});
+
+test("8km/h 未満・後退・ハンドル角 20 度未満では内輪のブレーキを推定しない", () => {
+  const base = { steeringDeg: 280, leftLag: 0.05 };
+  assert.ok(innerBrakeOf(forceSample(base)) > 0);
+  assert.equal(innerBrakeOf(forceSample({ ...base, wheelKmh: [7, 7, 7, 7] })), 0);
+  assert.equal(innerBrakeOf(forceSample({ ...base, frontRpm: -600 })), 0);
+  assert.equal(innerBrakeOf(forceSample({ ...base, steeringDeg: 19 })), 0);
+});
+
+test("ハンドル角 20 度未満は直進とみなし、4 本とも外輪の色にする", () => {
+  const inner = (steeringDeg) => {
+    const is = innerWheelPredicate(e4orceStateOf(sampleOf({ steeringDeg })));
+    return [WHEEL_FL, WHEEL_FR, WHEEL_RL, WHEEL_RR].map(is);
+  };
+  assert.deepEqual(inner(19), [false, false, false, false]);
+  assert.deepEqual(inner(21), [true, false, true, false]);
+  assert.deepEqual(inner(-21), [false, true, false, true]);
+});
+
+test("停車中はトルクが残っていても矢印を出さない", () => {
+  const f = wheelForcesOf(forceSample({ frontTorqueNm: 90, rearTorqueNm: 40, wheelKmh: [0, 0, 0, 0] }));
+  assert.deepEqual(f, [0, 0, 0, 0]);
 });

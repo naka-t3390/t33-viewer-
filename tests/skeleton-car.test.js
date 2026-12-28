@@ -28,8 +28,7 @@ test("矢印の形は数値だけでできている(NaN を描かない)", () =>
 });
 
 test("四輪の数値は、取れなければ --- にする", () => {
-  assert.deepEqual(wheelTextsOf(null)[0], { speed: "---", slip: "", verified: false });
+  assert.deepEqual(wheelTextsOf(null)[0], { speed: "---", verified: false });
   const s = e4orceStateOf({ hasCan: true, steeringDeg: 0, accelGRaw: ACCEL_G_CENTER, wheelKmh: [31, 31, 30, 30] });
-  assert.deepEqual(wheelTextsOf(s)[0], { speed: "31.0", slip: "+0.50", verified: true });
-  assert.equal(wheelTextsOf(s)[2].slip, "−0.50");
+  assert.deepEqual(wheelTextsOf(s)[0], { speed: "31.0", verified: true });
 });

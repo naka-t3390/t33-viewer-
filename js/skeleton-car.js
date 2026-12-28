@@ -11,7 +11,7 @@ import {
   GENERATOR_PATH, FRONT_PATH, REAR_PATH, FLOW_DRIVE, FLOW_NONE, energyFlowStateOf, flowDots,
 } from "./energy-flow.js";
 import {
-  e4orceStateOf, slipFraction, wheelArcOf, innerWheelPredicate, centerOfGravityOffset,
+  e4orceStateOf, wheelForcesOf, wheelArcOf, innerWheelPredicate, centerOfGravityOffset,
   trailDots, CenterOfGravityTrail,
 } from "./e4orce-topview.js";
 
@@ -47,14 +47,12 @@ export function headPath(arc) {
   return `M${at(RING_R + half, base)}L${at(RING_R, arc.tipDeg)}L${at(RING_R - half, base)}Z`;
 }
 
-const signed2 = (v) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2);
-
-/** 四輪の速度と、幾何から外れたぶん(スリップ)の文字。 */
+/** 四輪の速度の文字。 */
 export function wheelTextsOf(state) {
   return [0, 1, 2, 3].map((i) =>
     state === null
-      ? { speed: "---", slip: "", verified: false }
-      : { speed: state.wheelSpeedsKmh[i].toFixed(1), slip: signed2(state.slipKmh[i]), verified: true });
+      ? { speed: "---", verified: false }
+      : { speed: state.wheelSpeedsKmh[i].toFixed(1), verified: true });
 }
 
 const DEFS = `<defs>
@@ -133,7 +131,7 @@ const ring = `<circle r="${RING_R}" fill="none" stroke="#dfe4e8" stroke-width="1
 
 const wheelTexts = [0, 1, 2, 3].map((i) => {
   const left = i % 2 === 0, x = left ? -218 : 218, y = i < 2 ? -206 : 200;
-  return `<g text-anchor="${left ? "start" : "end"}"><text data-sk="speed${i}" class="sk-speed" x="${x}" y="${y}">---</text><text data-sk="slip${i}" class="sk-sub" x="${x}" y="${y + 18}"></text></g>`;
+  return `<g text-anchor="${left ? "start" : "end"}"><text data-sk="speed${i}" class="sk-speed" x="${x}" y="${y}">---</text></g>`;
 }).join("");
 
 const gMeter = `<g transform="translate(-150 5)"><circle r="31" fill="#fff" stroke="#c3cbd1" stroke-width="1.5"/><path d="M-31 0H31M0-31V31" stroke="#dfe4e8"/><g data-sk="trail" fill="#d3261d">${'<circle r="0"/>'.repeat(TRAIL_DOTS)}</g><circle data-sk="g" r="7" fill="#d3261d"/><text class="sk-sub" text-anchor="middle" y="50">G</text></g>`;
@@ -189,11 +187,11 @@ export function createSkeletonCar(root) {
     });
   }
 
-  function drawArcs(state) {
+  function drawArcs(state, forces) {
     const isInner = state ? innerWheelPredicate(state) : null;
     for (let i = 0; i < 4; i++) {
       const g = el[`arc${i}`];
-      const arc = state ? wheelArcOf(i, slipFraction(state.slipKmh[i], state.referenceKmh)) : null;
+      const arc = state && forces ? wheelArcOf(i, forces[i]) : null;
       set(g, "display", arc ? "inline" : "none");
       if (!arc) continue;
       const [halo, body, head] = g.children;
@@ -242,11 +240,10 @@ export function createSkeletonCar(root) {
     toggle(root, "sk-brake", flow.brakeLight);
 
     const state = e4orceStateOf(sample);
-    drawArcs(state);
+    drawArcs(state, wheelForcesOf(sample));
     drawG(state, tMs);
     wheelTextsOf(state).forEach((w, i) => {
       set(el[`speed${i}`], "text", w.speed);
-      set(el[`slip${i}`], "text", w.slip);
       toggle(el[`speed${i}`], "sk-unverified", !w.verified);
     });
     set(el.split, "text", splitText);

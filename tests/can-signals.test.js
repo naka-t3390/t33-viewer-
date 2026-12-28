@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { wheelSpeedKmh } from "../js/cockpit-model.js";
 import { createCanSignalParser, decodeTorque12BitNm, downsampleTorque } from "../js/can-signals.js";
 
 // CAN CSV: timestamp_ms,id,ext,dlc,data(16 桁の 16 進)。車速(289)とヨーレート(0AB)は
@@ -372,4 +373,39 @@ test("ブレーキを踏んでいなければ 0 が入る(未取得の NaN と�
   assert.equal(sampleCockpitAt(grid, 0).brakeRaw, 0);
   const noBrake = gridOf([line1D4(START, "2100", "44")]);
   assert.ok(Number.isNaN(sampleCockpitAt(noBrake, 0).brakeRaw), "来ていなければ NaN");
+});
+
+// ---- 左輪の遅れ(車の回る速さから求めた左右差との比較) ----
+
+/** 20Hz で `sec` 秒ぶんの車輪速とヨーレート。車輪速は 1 カウント 0.01km/h ではなく実際の換算を逆算する。 */
+function turningGrid({ kmh, extraKmh, yawRaw, sec = 3 }) {
+  const count = (v) => Math.round(v / wheelSpeedKmh(1)).toString(16).toUpperCase().padStart(4, "0");
+  const right = kmh + extraKmh / 2, left = kmh - extraKmh / 2;
+  const p = createCanSignalParser(START);
+  const out = [];
+  for (let ms = 0; ms < sec * 1000; ms += 50) {
+    out.push(`${START + ms},289,0,8,0000${count(left)}${count(right)}0000`);
+    out.push(`${START + ms},28A,0,8,${count(right)}${count(left)}00000000`);
+    if (yawRaw !== null) out.push(line(START + ms, "0AB", yawRaw));
+  }
+  p.feed(out.join("\n") + "\n");
+  return p.finish().cockpit;
+}
+
+test("左右差が車の回る速さどおりなら、左輪の遅れは 0 とみなせる", () => {
+  // ヨーレート +2000 カウント → 後輪の左右差 0.605km/h
+  const lag = sampleCockpitAt(turningGrid({ kmh: 20, extraKmh: 0.605, yawRaw: 34000 }), 2).leftLag;
+  assert.ok(Math.abs(lag) < 0.002, `got ${lag}`);
+});
+
+test("左輪が 1km/h 余計に遅ければ、20km/h で 5% の遅れになる", () => {
+  const lag = sampleCockpitAt(turningGrid({ kmh: 20, extraKmh: 1.605, yawRaw: 34000 }), 2).leftLag;
+  assert.ok(Math.abs(lag - 0.05) < 0.002, `got ${lag}`);
+});
+
+test("1 秒ぶん揃っていない・ヨーレートが無い・低速なら、左輪の遅れは出さない", () => {
+  const grid = turningGrid({ kmh: 20, extraKmh: 1, yawRaw: 34000 });
+  assert.ok(Number.isNaN(sampleCockpitAt(grid, 0.5).leftLag), "まだ 1 秒たっていない");
+  assert.ok(Number.isNaN(sampleCockpitAt(turningGrid({ kmh: 20, extraKmh: 1, yawRaw: null }), 2).leftLag));
+  assert.ok(Number.isNaN(sampleCockpitAt(turningGrid({ kmh: 7, extraKmh: 1, yawRaw: 34000 }), 2).leftLag));
 });

@@ -157,9 +157,9 @@ test("回生(トルクが負)は kW も負になる", () => {
   assert.ok(m.rear.kw.text.startsWith("-"), `got ${m.rear.kw.text}`);
 });
 
-test("後退(回転が負)でも kW の符号はトルクで決まる", () => {
-  // 後退の駆動: トルクは正、回転は負 → 出力は正
-  const m = cockpitModelOf(sampleOf({ frontTorqueNm: 10, frontRpm: -270.5 }));
+test("後退の駆動(トルクも回転も負)は kW が正になる", () => {
+  // 2026-12-28 の実測: 後退で加速中の 221 点は、すべて前トルクが負だった
+  const m = cockpitModelOf(sampleOf({ frontTorqueNm: -10, frontRpm: -270.5 }));
   assert.ok(m.front.kw.text.startsWith("+"), `got ${m.front.kw.text}`);
   // 丸めは端末の roundToInt() と同じ「.5 は正の向きへ」なので -270.5 → -270
   assert.equal(m.front.rpm.text, "-270");
