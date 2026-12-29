@@ -19,11 +19,16 @@ const sampleOf = (over = {}) => ({
 
 // ---- 流れの向きと強さ ----
 
-test("出力が小さいうちは流れていない扱い(ノイズで矢印がちらつかない)", () => {
-  assert.equal(flowFromKw(0.9).flow, FLOW_NONE);
-  assert.equal(flowFromKw(-0.9).flow, FLOW_NONE);
+test("ゼロ点と読めない値は流れていない扱い", () => {
+  assert.equal(flowFromKw(0).flow, FLOW_NONE);
+  assert.equal(flowFromKw(0.04).flow, FLOW_NONE);
+  assert.equal(flowFromKw(-0.04).flow, FLOW_NONE);
   assert.equal(flowFromKw(NaN).flow, FLOW_NONE);
-  assert.equal(flowFromKw(1.1).flow, FLOW_DRIVE);
+});
+
+test("巡航中の後輪のわずかな駆動も流れとして出す(車のメーターは前後とも給電)", () => {
+  const s = energyFlowStateOf(sampleOf({ rearTorqueNm: 0.75, rearRpm: 6900 })); // 0.54kW
+  assert.equal(s.rear.flow, FLOW_DRIVE);
 });
 
 test("正が給電(電池→車輪)、負が回生(車輪→電池)", () => {
