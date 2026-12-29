@@ -25,7 +25,8 @@ const over = (limit, kmh, steeringDeg, lateralG) =>
  * 走行全体の旋回の状態を求める。
  *
  * `direction` は車が回る向き(+1 が時計回り=右旋回、-1 が左旋回、0 は旋回していない)。
- * `lateralG` は横G の大きさ、`working` は前後どちらかのモーターが働いているか。
+ * `lateralG` は横G の大きさ、`working` は前後どちらかのモーターかブレーキが働いているか。
+ * e-4ORCE はブレーキも含めて制御するので、モーターが 0 でもペダルを踏んでいれば惰行ではない。
  * 舵角・ヨーレート・四輪のどれかが欠けている行は、旋回とみなさない。
  */
 export function turningOf({ data, rows, colCount, hz }, C) {
@@ -34,11 +35,15 @@ export function turningOf({ data, rows, colCount, hz }, C) {
   const working = new Uint8Array(rows);
   const span = Math.round(WINDOW_SEC * hz);
   let turning = false;
-  let lastWork = -Infinity;
+  let lastWork = -Infinity; // 最後にモーターかブレーキが働いていた行
   let yaw = 0; // ならした角速度(rad/s、左回りが正)
   for (let row = 0; row < rows; row++) {
     const at = (col) => data[row * colCount + col];
-    if (Math.abs(at(C.frontTorqueNm)) >= WORKING_TORQUE_NM || Math.abs(at(C.rearTorqueNm)) >= WORKING_TORQUE_NM) {
+    if (
+      Math.abs(at(C.frontTorqueNm)) >= WORKING_TORQUE_NM
+      || Math.abs(at(C.rearTorqueNm)) >= WORKING_TORQUE_NM
+      || at(C.brakeRaw) > 0
+    ) {
       lastWork = row;
     }
     const steeringDeg = at(C.steeringDeg);

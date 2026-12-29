@@ -129,7 +129,7 @@ export const isTurning = (sample) =>
 
 /**
  * 旋回中の、円に沿った 2 本の矢印(左、右の順)。旋回していなければ null。
- * 旋回していても、モーターも内輪のブレーキも働いていなければ(惰行)null。
+ * 旋回していても、モーターもブレーキも働いていなければ(惰行)null。
  * `direction` は車が回る向きで、+1 が時計回り(前進なら右旋回)。
  */
 export function turnArcsOf(sample) {
