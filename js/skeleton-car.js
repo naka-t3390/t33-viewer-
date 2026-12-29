@@ -11,7 +11,7 @@ import {
   GENERATOR_PATH, FRONT_PATH, REAR_PATH, FLOW_DRIVE, FLOW_NONE, FLOW_REGEN, energyFlowStateOf, flowDots,
 } from "./energy-flow.js";
 import {
-  e4orceStateOf, wheelForcesOf, wheelArrowOf, turnArcsOf, innerWheelPredicate, centerOfGravityOffset,
+  e4orceStateOf, wheelForcesOf, wheelArrowOf, turnArcsOf, isTurning, innerWheelPredicate, centerOfGravityOffset,
   trailDots, CenterOfGravityTrail,
 } from "./e4orce-topview.js";
 
@@ -228,7 +228,7 @@ export function createSkeletonCar(root) {
     }
   }
 
-  /** 車を回す力。左右に差が出たときだけ現れる。 */
+  /** 旋回中の円の矢印。直線の矢印と入れ替わりで現れる。 */
   function drawTurn(arcs) {
     set(el.turn, "display", arcs ? "inline" : "none");
     if (!arcs) return;
@@ -276,7 +276,7 @@ export function createSkeletonCar(root) {
     toggle(root, "sk-brake", flow.brakeLight);
 
     const state = e4orceStateOf(sample);
-    drawArrows(state, wheelForcesOf(sample));
+    drawArrows(state, isTurning(sample) ? null : wheelForcesOf(sample));
     drawTurn(state ? turnArcsOf(sample) : null);
     drawG(state, tMs);
     wheelTextsOf(state).forEach((w, i) => {

@@ -151,7 +151,7 @@ async function openSession(s) {
     }
     const model = buildViewModel(csvText, kmlText, jsonText, hasVideo);
     const viewer = renderViewer(model, playback);
-    setStatus(`${s.dateLabel} ${s.timeLabel}`);
+    setStatus(`記録開始 ${s.dateLabel} ${s.timeLabel}`);
     // 生の GPS 軌跡で先に表示し、CAN による補正は裏で計算して差し替える(再生は止めない)。
     correctTrackInBackground(s, model, viewer, seq);
   } catch (e) {

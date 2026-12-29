@@ -31,7 +31,7 @@ test("矢印の形は数値だけでできている(NaN を描かない)", () =>
   for (const arc of arcs) assert.ok(!/NaN|undefined/.test(arcPath(arc) + headPath(arc)));
 });
 
-test("円は最初は隠しておく(左右差が出たときだけ現れる)", () => {
+test("円は最初は隠しておく(旋回中だけ現れる)", () => {
   assert.match(skeletonCarSvg(), /data-sk="turn" display="none"/);
 });
 

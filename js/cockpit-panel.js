@@ -20,6 +20,7 @@ const torque = (key, label) => `<div class="cp-torque">
 
 const HTML = `
 <div class="cp-head"><b>T33 CAN/OBD2 Monitor</b><span class="cp-clock" data-cp="clock">0:00.0</span></div>
+<div class="cp-date">走行日時 <b data-cp="date">---</b></div>
 <div class="cp-nocan" data-cp="nocan">CAN なし</div>
 <div class="cp-top">
   ${torque("front", "前トルク")}
@@ -44,6 +45,18 @@ function clockText(sec) {
   const m = Math.floor(s / 60);
   const r = s - m * 60;
   return `${m}:${r < 10 ? "0" : ""}${r.toFixed(1)}`;
+}
+
+const DATE_TIME = new Intl.DateTimeFormat("ja-JP", {
+  timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit", weekday: "short",
+  hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+});
+
+/** 再生位置の実際の日時。`2026-12-28(月) 12:09:33`。起点が分からなければ ---。 */
+export function driveDateText(startMs, sec) {
+  if (!Number.isFinite(startMs) || !Number.isFinite(sec)) return "---";
+  const p = Object.fromEntries(DATE_TIME.formatToParts(startMs + sec * 1000).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}(${p.weekday}) ${p.hour}:${p.minute}:${p.second}`;
 }
 
 /** ハンドル角。左が正(`cockpit-model.js` の約束)なので、向きは文字で書く。 */
@@ -80,6 +93,7 @@ export function createCockpitPanel(root) {
   // 文字を毎フレーム書き換えると無駄な再レイアウトが起きるので、変化したときだけ書く。
   const lastText = new Map();
   let peakKmh = 0;
+  let startMs = NaN;
 
   function setText(node, text) {
     if (lastText.get(node) === text) return;
@@ -99,8 +113,9 @@ export function createCockpitPanel(root) {
     if (panelW > 0) root.style.fontSize = `${Math.max(8, Math.min(18, panelW * 0.034))}px`;
   }
 
-  /** セッションを切り替えたら最高速度と残像を捨てる。 */
-  function reset() {
+  /** セッションを切り替えたら最高速度と残像を捨てる。`driveStartMs` は再生 0 秒の時刻(epoch ms)。 */
+  function reset(driveStartMs) {
+    startMs = driveStartMs;
     peakKmh = 0;
     car.reset();
     lastText.clear();
@@ -110,6 +125,7 @@ export function createCockpitPanel(root) {
     const m = cockpitModelOf(sample);
     el.nocan.classList.toggle("cp-on", !m.hasCan);
     setText(el.clock, clockText(tSec));
+    setText(el.date, driveDateText(startMs, tSec));
 
     if (m.speed.verified && m.speedKmh > peakKmh) peakKmh = m.speedKmh;
     setText(el.peak, `最高 ${Math.round(peakKmh)}`);

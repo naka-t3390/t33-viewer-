@@ -2,8 +2,8 @@
 //
 //  - 四輪の直線の矢印: 前後モーターのトルクと、内輪のブレーキの推定から出した力。
 //    前後の力なので、車の前後の向きにまっすぐ描く
-//  - 円の矢印: 内輪のブレーキで左右に差が出て、**車を回す力が働いたときだけ**描く
-//    (どちらも内輪がオレンジ、外輪が青)
+//  - 円の矢印: **旋回中**に、直線の矢印の代わりに描く。向きは車が回る向き、長さは横G の
+//    大きさ。旋回の判定は `turning.js`(どちらの矢印も内輪がオレンジ、外輪が青)
 //  - 荷重の点(赤)と残像: 旋回横G と前後G から荷重のかかる方向を出す
 //
 // ここは**計算だけ**を持ち、描くのは `skeleton-car.js`。
@@ -53,9 +53,11 @@ const ARROW_X_CM = 132;
 const AXLE_Y_CM = 135;
 /** 直線の矢印の最大の長さ(cm)。1Nm が 1cm になる。 */
 const ARROW_FULL_CM = 120;
-/** 円の矢印の角度。左右差が小さいときと、最大のとき。 */
+/** 円の矢印の角度。旋回が緩いときと、最大のとき。 */
 const TURN_MIN_DEG = 36;
 const TURN_MAX_DEG = 70;
+/** 円の矢印が最大になる横G(G)。街中の交差点の右左折がこのあたり。 */
+const TURN_FULL_G = 0.3;
 
 /** 前後G の中心(未校正)。 */
 export const ACCEL_G_CENTER = 31959;
@@ -121,17 +123,25 @@ export function wheelArrowOf(slot, force) {
   return { x: onLeft ? -ARROW_X_CM : ARROW_X_CM, tailY: center + half, tipY: center - half };
 }
 
+/** 旋回中か。このあいだは直線の矢印を出さず、円の矢印に替える。 */
+export const isTurning = (sample) =>
+  Boolean(sample && sample.hasCan && (sample.turn || innerBrakeOf(sample) > 0));
+
 /**
- * 車を回す力の、円に沿った 2 本の矢印(左、右の順)。左右差が出ていなければ null。
- * `direction` は車が回される向きで、+1 が時計回り(右旋回)。
+ * 旋回中の、円に沿った 2 本の矢印(左、右の順)。旋回していなければ null。
+ * 旋回していても、モーターも内輪のブレーキも働いていなければ(惰行)null。
+ * `direction` は車が回る向きで、+1 が時計回り(前進なら右旋回)。
  */
 export function turnArcsOf(sample) {
-  if (!sample || !sample.hasCan) return null;
+  if (!isTurning(sample)) return null;
+  const { turn } = sample;
   const brake = innerBrakeOf(sample);
-  if (!(brake > 0)) return null;
-  const leftIsInner = sample.steeringDeg > 0;
-  const direction = leftIsInner ? -1 : 1;
-  const span = TURN_MIN_DEG + (TURN_MAX_DEG - TURN_MIN_DEG) * brake;
+  if (!(brake > 0) && !turn.working) return null;
+  const direction = turn ? turn.direction : sample.steeringDeg > 0 ? -1 : 1;
+  // 後退中は、旋回の中心と車の回る向きの関係が前進と逆になる
+  const leftIsInner = direction < 0 !== sample.frontRpm < 0;
+  const strength = Math.max(brake, turn ? Math.min(1, turn.lateralG / TURN_FULL_G) : 0);
+  const span = TURN_MIN_DEG + (TURN_MAX_DEG - TURN_MIN_DEG) * strength;
   return [180, 0].map((center) => ({
     startDeg: center - (direction * span) / 2,
     tipDeg: center + (direction * span) / 2,

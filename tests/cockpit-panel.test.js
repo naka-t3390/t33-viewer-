@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { steerText, isRegenKw, isChargingKw } from "../js/cockpit-panel.js";
+import { driveDateText, steerText, isRegenKw, isChargingKw } from "../js/cockpit-panel.js";
 
 test("舵角は左右を文字で書く(左が正)", () => {
   assert.equal(steerText(12.4), "左12°");
@@ -24,4 +24,16 @@ test("電池の色は、充電(正の kW)だけ黄色", () => {
   assert.equal(isChargingKw({ text: "+20.0", verified: true }), true);
   assert.equal(isChargingKw({ text: "-20.0", verified: true }), false);
   assert.equal(isChargingKw({ text: "---", verified: false }), false);
+});
+
+test("走行日時は、再生位置の日本時間を曜日つきで出す", () => {
+  const start = Date.parse("2026-12-28T12:01:32.602+09:00");
+  assert.equal(driveDateText(start, 0), "2026-12-28(月) 12:01:32");
+  assert.equal(driveDateText(start, 480.7), "2026-12-28(月) 12:09:33");
+  assert.equal(driveDateText(Date.parse("2026-12-31T23:59:59+09:00"), 1), "2027-01-01(金) 00:00:00");
+});
+
+test("起点の時刻が分からなければ --- にする", () => {
+  assert.equal(driveDateText(NaN, 3), "---");
+  assert.equal(driveDateText(undefined, 3), "---");
 });

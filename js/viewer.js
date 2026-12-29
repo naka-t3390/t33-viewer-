@@ -95,7 +95,7 @@ export function renderViewer(model, playback) {
   const cockpitRoot = cockpitEl();
   if (cockpitRoot) {
     if (!cockpitPanel) cockpitPanel = createCockpitPanel(cockpitRoot);
-    cockpitPanel.reset();
+    cockpitPanel.reset(model.startMs);
   }
 
   // 前セッションの blob を解放してから、この世代の再生状態を構築する。

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   turnRadiusFor, ackermannFactors, slipFraction,
-  wheelArrowOf, turnArcsOf, trailDots,
+  wheelArrowOf, turnArcsOf, isTurning, trailDots,
   e4orceStateOf, centerOfGravityOffset, CenterOfGravityTrail,
   WHEEL_FL, WHEEL_FR, WHEEL_RL, WHEEL_RR,
   ACCEL_G_CENTER, CG_FULL_LATERAL_G, CG_FULL_LONGITUDINAL_COUNTS,
@@ -99,7 +99,35 @@ test("8Nm 未満の軸には矢印を出さない", () => {
   assert.ok(wheelArrowOf(WHEEL_FL, -8 / FULL_TORQUE_NM));
 });
 
-test("左右差がなければ円は出さない(まっすぐの加減速、ふだんの旋回)", () => {
+const turn = (over = {}) => ({ direction: 1, lateralG: 0.2, working: true, ...over });
+
+test("旋回中は円に替わる。右旋回は時計回り、左旋回は反時計回りで、内輪がオレンジ", () => {
+  const right = forceSample({ frontTorqueNm: -29, turn: turn() });
+  const left = forceSample({ frontTorqueNm: 40, turn: turn({ direction: -1 }) });
+  assert.ok(isTurning(right));
+  assert.deepEqual(turnArcsOf(right).map((a) => [a.direction, a.inner]), [[1, false], [1, true]]);
+  assert.deepEqual(turnArcsOf(left).map((a) => [a.direction, a.inner]), [[-1, true], [-1, false]]);
+});
+
+test("円は横G が大きいほど長い", () => {
+  const span = (lateralG) => {
+    const [a] = turnArcsOf(forceSample({ turn: turn({ lateralG }) }));
+    return Math.abs(a.tipDeg - a.startDeg);
+  };
+  assert.ok(span(0.25) > span(0.1));
+  near(span(0.9), span(0.3), 1e-9, "上限");
+});
+
+test("旋回中でもモーターが働いていなければ(惰行)円は出さない", () => {
+  assert.equal(turnArcsOf(forceSample({ turn: turn({ working: false }) })), null);
+});
+
+test("後退の旋回は、車の回る向きが同じなら内輪が前進と逆になる", () => {
+  const back = turnArcsOf(forceSample({ frontRpm: -300, turn: turn() }));
+  assert.deepEqual(back.map((a) => a.inner), [true, false]);
+});
+
+test("直進と、旋回の判定に届かない緩い舵角では円を出さない", () => {
   assert.equal(turnArcsOf(forceSample({ frontTorqueNm: -98, rearTorqueNm: -42 })), null);
   assert.equal(turnArcsOf(forceSample({ steeringDeg: -280, leftLag: -0.02 })), null);
   assert.equal(turnArcsOf(null), null);

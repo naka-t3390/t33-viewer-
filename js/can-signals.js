@@ -29,6 +29,7 @@ import {
   readyOf,
   ePedalActiveOf,
 } from "./cockpit-model.js";
+import { turningOf, turnAt } from "./turning.js";
 
 /** 既存バス `289` の車体速度のスケール(軌跡の再構成で使う。EV バスとは別係数)。 */
 export const SPEED_COUNTS_PER_KMH = 102.15;
@@ -267,11 +268,10 @@ class CockpitGridBuilder {
       else aliveAge++;
       this.alive[row] = aliveAge <= holdRows ? 1 : 0;
     }
+    const shape = { hz: COCKPIT_HZ, colCount: COCKPIT_COL_COUNT, rows, data: this.data };
     return {
-      hz: COCKPIT_HZ,
-      colCount: COCKPIT_COL_COUNT,
-      rows,
-      data: this.data,
+      ...shape,
+      turning: turningOf(shape, COCKPIT_COLS),
       alive: this.alive,
       firstRow: this.firstRow < 0 ? 0 : this.firstRow,
       lastRow: rows - 1,
@@ -321,6 +321,7 @@ export function sampleCockpitAt(grid, t) {
     wheelKmh: [at(C.wheelFL), at(C.wheelFR), at(C.wheelRL), at(C.wheelRR)],
     brakeRaw: at(C.brakeRaw),
     leftLag: leftLagAt(grid, row),
+    turn: turnAt(grid.turning, row),
   };
 }
 
