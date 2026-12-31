@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { driveDateText, steerText, isRegenKw, isChargingKw } from "../js/cockpit-panel.js";
+import { clockText, driveDateText, steerText, isRegenKw, isChargingKw } from "../js/cockpit-panel.js";
 
 test("舵角は左右を文字で書く(左が正)", () => {
   assert.equal(steerText(12.4), "左12°");
@@ -36,4 +36,15 @@ test("走行日時は、再生位置の日本時間を曜日つきで出す", ()
 test("起点の時刻が分からなければ --- にする", () => {
   assert.equal(driveDateText(NaN, 3), "---");
   assert.equal(driveDateText(undefined, 3), "---");
+});
+
+test("録画時間は、走行日時の後ろに置けるよう括弧つきの分:秒で出す", () => {
+  assert.equal(clockText(3791.8), "(63:11.8)");
+  assert.equal(clockText(0), "(0:00.0)");
+  assert.equal(clockText(-2), "(0:00.0)");
+  assert.equal(clockText(65.04), "(1:05.0)");
+});
+
+test("録画時間は、秒の四捨五入で 60.0 秒にならず次の分へ繰り上がる", () => {
+  assert.equal(clockText(59.97), "(1:00.0)");
 });

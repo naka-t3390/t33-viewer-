@@ -173,7 +173,7 @@ video { display:block; aspect-ratio:16/9; height:auto;
 /* 裏付けのない値はグレー。端末の Unverified と同じ約束。 */
 .cockpit-panel .cp-unverified { color: var(--cp-unverified) !important; }
 .cockpit-panel .cp-head { display: flex; align-items: baseline; }
-.cockpit-panel .cp-clock { margin-left: auto; color: var(--cp-sub); }
+.cockpit-panel .cp-clock { color: var(--cp-sub); }
 .cockpit-panel .cp-date { color: var(--cp-sub); white-space: nowrap; }
 .cockpit-panel .cp-date b { color: var(--cp-ink); font-weight: 600; }
 /* CAN が無い/落ちた区間。もっともらしい値を出さず、はっきり言う。 */

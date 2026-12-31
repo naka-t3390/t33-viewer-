@@ -1,6 +1,6 @@
 // 走行中の計器。白い画面で、端末(KYV46)の白い記録画面と同じ配色と意味づけを使う。
 //
-// 上から: 題と時刻 → 前トルク・車速・後トルク → スケルトンの車(e-4ORCE の矢印つき)
+// 上から: 題 → 走行日時(録画時間) → 前トルク・車速・後トルク → スケルトンの車(e-4ORCE の矢印つき)
 //        → ドライブモードと e-Pedal → 数値の表
 //
 // 青=モーターの出力と放電、黄=エンジンの発電とモーターの回生(充電)、赤=後退や荷重の点。
@@ -19,8 +19,8 @@ const torque = (key, label) => `<div class="cp-torque">
 </div>`;
 
 const HTML = `
-<div class="cp-head"><b>T33 CAN/OBD2 Monitor</b><span class="cp-clock" data-cp="clock">0:00.0</span></div>
-<div class="cp-date">走行日時 <b data-cp="date">---</b></div>
+<div class="cp-head"><b>T33 CAN/OBD2 Monitor</b></div>
+<div class="cp-date">走行日時 <b data-cp="date">---</b> <span class="cp-clock" data-cp="clock">(0:00.0)</span></div>
 <div class="cp-nocan" data-cp="nocan">CAN なし</div>
 <div class="cp-top">
   ${torque("front", "前トルク")}
@@ -39,12 +39,13 @@ const HTML = `
 </div>
 `;
 
-/** 秒を `m:ss.s` にする。 */
-function clockText(sec) {
-  const s = Math.max(0, sec);
-  const m = Math.floor(s / 60);
-  const r = s - m * 60;
-  return `${m}:${r < 10 ? "0" : ""}${r.toFixed(1)}`;
+/** 録画の先頭からの時間。走行日時の後ろに置くので括弧をつける。`(63:11.8)`。 */
+export function clockText(sec) {
+  // 先に 0.1 秒へ丸める。後で丸めると 59.97 秒が「0:60.0」になる。
+  const tenths = Math.round(Math.max(0, sec) * 10);
+  const m = Math.floor(tenths / 600);
+  const r = (tenths - m * 600) / 10;
+  return `(${m}:${r < 10 ? "0" : ""}${r.toFixed(1)})`;
 }
 
 const DATE_TIME = new Intl.DateTimeFormat("ja-JP", {
