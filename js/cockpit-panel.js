@@ -89,6 +89,7 @@ export function createCockpitPanel(root) {
   const el = {};
   for (const node of root.querySelectorAll("[data-cp]")) el[node.dataset.cp] = node;
   el.power.closest(".cp-cell").title = "負が放電、正が充電";
+  el.soc.closest(".cp-cell").title = "電池そのものの充電率(CAN の値)。車の絵の % は実車のディスプレイの目盛りへの換算";
 
   const car = createSkeletonCar(el.car);
   // 文字を毎フレーム書き換えると無駄な再レイアウトが起きるので、変化したときだけ書く。

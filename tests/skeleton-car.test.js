@@ -75,8 +75,8 @@ test("電池は残量に合わせて下から水位が上下し、数字も出�
   }
 });
 
-test("走行でよくある残量の幅(12/29 の実測 55〜73%)で、水位がはっきり動く", () => {
-  const moved = batteryViewOf(0.55).y - batteryViewOf(0.73).y;
+test("市街地でよくある残量の幅(表示で 25〜50%)で、水位がはっきり動く", () => {
+  const moved = batteryViewOf(0.25).y - batteryViewOf(0.5).y;
   assert.ok(moved > 15, `${moved}cm`);
 });
 

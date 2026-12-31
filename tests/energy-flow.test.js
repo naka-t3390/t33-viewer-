@@ -38,19 +38,21 @@ test("正が給電(電池→車輪)、負が回生(車輪→電池)", () => {
   assert.equal(flowFromKw(200).strength, 1, "180kW で振り切れたまま");
 });
 
-test("電池の高さは SOC に比例する。取れなければ null", () => {
-  assert.equal(batteryLevelOf(NaN), null);
-  assert.equal(batteryLevelOf(undefined), null);
-  assert.equal(batteryLevelOf(0), null, "計器の数値と同じく、0 は取れていない扱い");
-  assert.equal(batteryLevelOf(50), 0.5);
-  assert.equal(batteryLevelOf(100), 1);
-  assert.equal(batteryLevelOf(120), 1, "上でクランプ");
+test("電池の残量は、実車のディスプレイの目盛りへ換算する", () => {
+  // 所有者の観察(2026-12-31)と、同じ場面の CAN の実測
+  near(batteryLevelOf(55.2), 0.25, 0.03, "走行開始時は 25% くらい");
+  near(batteryLevelOf(74.2), 0.75, 0.03, "12/29 14:44 の長い下りで 75% 程度");
+  assert.ok(batteryLevelOf(56.6) > 0.25 && batteryLevelOf(64.1) < 0.5, "市街地は 25〜50% が中心");
 });
 
-test("残量を切り上げず、そのままの高さにする", () => {
-  // 2026-11-29 の指摘: 59.1% が 75% に見えていた
-  near(batteryLevelOf(59.1), 0.591, 1e-9);
-  near(batteryLevelOf(0.1), 0.001, 1e-9);
+test("換算は端で止め、残量が取れなければ null", () => {
+  assert.equal(batteryLevelOf(45), 0);
+  assert.equal(batteryLevelOf(40), 0, "下でクランプ");
+  assert.equal(batteryLevelOf(84), 1);
+  assert.equal(batteryLevelOf(100), 1, "上でクランプ");
+  assert.equal(batteryLevelOf(0), null, "計器の数値と同じく、0 は取れていない扱い");
+  assert.equal(batteryLevelOf(NaN), null);
+  assert.equal(batteryLevelOf(undefined), null);
 });
 
 // ---- サンプルから状態を作る ----

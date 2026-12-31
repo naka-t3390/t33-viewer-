@@ -60,12 +60,18 @@ export function flowFromKw(kw) {
 const axleOf = (torqueNm, rpm) => flowFromKw((torqueNm * rpm) / NM_RPM_PER_KW);
 
 /**
- * 電池の残量(0〜1)。取れなければ null。
+ * 実車のディスプレイの電池表示が 0% と 100% になるときの SOC(%)。
  *
- * 切り上げず、SOC をそのまま高さにする。走行中の SOC は 55〜73% ほどしか動かないので、
- * 段に分けると一部の段しか変わらず、止まって見える(2026-12-31 の所有者指摘)。
+ * CAN `55B` は電池そのものの充電率で、実車は使う範囲だけを 0〜100% に直して見せている。
+ * 表示用の値は CAN に見つからないので、所有者の観察(開始時 25% くらい、市街地 25〜50%、
+ * 12/29 の赤城からの下りで 75% 程度)と同じ場面の実測から求めた**近似**(2026-12-31)。
  */
-export const batteryLevelOf = (socPct) => (socPct > 0 ? Math.min(socPct / 100, 1) : null);
+const DISPLAY_EMPTY_SOC = 45;
+const DISPLAY_FULL_SOC = 84;
+
+/** 電池の残量(0〜1)。実車のディスプレイの目盛り。取れなければ null。 */
+export const batteryLevelOf = (socPct) =>
+  socPct > 0 ? clamp((socPct - DISPLAY_EMPTY_SOC) / (DISPLAY_FULL_SOC - DISPLAY_EMPTY_SOC), 0, 1) : null;
 
 /**
  * 20Hz グリッドの 1 サンプルから、車の図に描く流れを決める。
