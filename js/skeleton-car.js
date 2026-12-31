@@ -23,8 +23,9 @@ const TURN_HEAD_DEG = 9;
 const ARROW_HALF = 8;
 const ARROW_HEAD = 24;
 const ARROW_HEAD_HALF = 16;
-const BATTERY_CELLS = 6;
-const CELL = { x: -39, w: 78, h: 12, y0: 39, gap: 15.5 };
+const BATTERY_MODULES = 6;
+/** 電池の中で、残量の水位が上下する範囲。 */
+const CHARGE = { x: -40, y: -41, w: 80, h: 94 };
 /** 荷重の点が動く範囲の半径。 */
 const G_TRAVEL = 24;
 const TRAIL_DOTS = 12;
@@ -86,6 +87,7 @@ const DEFS = `<defs>
   <linearGradient id="sk-c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#12589c"/><stop offset=".3" stop-color="#8fd0ff"/><stop offset=".6" stop-color="#2f86d6"/><stop offset="1" stop-color="#0b4680"/></linearGradient>
   <linearGradient id="sk-r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a86200"/><stop offset=".3" stop-color="#ffe08a"/><stop offset=".6" stop-color="#e69a1c"/><stop offset="1" stop-color="#8a5a00"/></linearGradient>
   <linearGradient id="sk-t" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#171b1e"/><stop offset=".5" stop-color="#4c555c"/><stop offset="1" stop-color="#171b1e"/></linearGradient>
+  <linearGradient id="sk-w" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1f6fb8"/><stop offset=".5" stop-color="#6fbdf7"/><stop offset="1" stop-color="#1f6fb8"/></linearGradient>
   <linearGradient id="sk-td" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#12589c"/><stop offset=".5" stop-color="#5ab4ff"/><stop offset="1" stop-color="#12589c"/></linearGradient>
   <linearGradient id="sk-tr" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b87200"/><stop offset=".5" stop-color="#ffc23d"/><stop offset="1" stop-color="#b87200"/></linearGradient>
   <filter id="sk-s" x="-40%" y="-20%" width="180%" height="140%"><feGaussianBlur stdDeviation="8"/></filter>
@@ -150,12 +152,21 @@ function motor(key, code, x, y, w, h, textY) {
 <text class="sk-code" x="${x + w / 2}" y="${textY}">${code}</text></g>`;
 }
 
-const cells = Array.from({ length: BATTERY_CELLS }, (_, k) => {
-  const y = CELL.y0 - k * CELL.gap;
-  return `<rect x="${CELL.x}" y="${y}" width="${CELL.w}" height="${CELL.h}" rx="2" fill="#dfe6eb" stroke="#a9b5bd" stroke-width=".8"/>`
-    + `<rect data-sk="cell${k}" x="${CELL.x}" y="${y}" width="0" height="${CELL.h}" rx="2" fill="${url("c")}"/>`;
-}).join("");
-const battery = `<rect x="-46" y="-47" width="92" height="106" rx="6" fill="#f7f9fa" fill-opacity=".92" stroke="#59656d" stroke-width="2"/>${cells}`
+/** 電池の水位の置き場所と数字。`level` は 0〜1、取れなければ null。 */
+export function batteryViewOf(level) {
+  const height = CHARGE.h * (level ?? 0);
+  return { y: CHARGE.y + CHARGE.h - height, height, text: level === null ? "---" : `${Math.round(level * 100)}%` };
+}
+
+const modules = Array.from({ length: BATTERY_MODULES - 1 }, (_, k) =>
+  `M${CHARGE.x} ${(CHARGE.y + (CHARGE.h * (k + 1)) / BATTERY_MODULES).toFixed(1)}h${CHARGE.w}`).join("");
+// 残量は下から水位のように満ちる。区切りの線は中の電池の並びで、残量の目盛りではない
+const battery = `<rect x="-46" y="-47" width="92" height="106" rx="6" fill="#f7f9fa" fill-opacity=".92" stroke="#59656d" stroke-width="2"/>
+<rect x="${CHARGE.x}" y="${CHARGE.y}" width="${CHARGE.w}" height="${CHARGE.h}" rx="3" fill="#dfe6eb" stroke="#a9b5bd" stroke-width=".8"/>
+<rect data-sk="charge" x="${CHARGE.x}" y="${CHARGE.y + CHARGE.h}" width="${CHARGE.w}" height="0" rx="3" fill="${url("w")}"/>
+<path d="${modules}" stroke="#f7f9fa" stroke-width="2.5"/>
+<rect data-sk="charge-top" x="${CHARGE.x}" y="${CHARGE.y + CHARGE.h}" width="${CHARGE.w}" height="0" fill="#0b4680"/>
+<text data-sk="charge-text" class="sk-charge" x="0" y="41">---</text>`
   + mirror('<path d="M46-35h5v8h-5zM46 40h5v8h-5z" fill="#8a969e"/>');
 
 /** 電気の通る線。流れていない間は細い灰色、流れている間は色と粒が付く。 */
@@ -287,9 +298,12 @@ export function createSkeletonCar(root) {
     drawFlow("wire-rear", [el.rear, el["tyre-rear"]], REAR_PATH, flow.rear, tMs);
     drawFlow("wire-gen", [el.engine], GENERATOR_PATH,
       flow.generating ? { flow: FLOW_DRIVE, strength: flow.generatorStrength } : null, tMs);
-    for (let k = 0; k < BATTERY_CELLS; k++) {
-      set(el[`cell${k}`], "width", (flow.batteryFills ? CELL.w * flow.batteryFills[k] : 0).toFixed(1));
-    }
+    const charge = batteryViewOf(flow.batteryLevel);
+    set(el.charge, "y", charge.y.toFixed(1));
+    set(el.charge, "height", charge.height.toFixed(1));
+    set(el["charge-top"], "y", charge.y.toFixed(1));
+    set(el["charge-top"], "height", charge.height > 0 ? "2" : "0");
+    set(el["charge-text"], "text", charge.text);
     toggle(root, "sk-brake", flow.brakeLight);
 
     const state = e4orceStateOf(sample);

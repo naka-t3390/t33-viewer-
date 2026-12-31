@@ -221,6 +221,7 @@ video { display:block; aspect-ratio:16/9; height:auto;
 .cp-car .sk-sub { fill: #5a6670; font-size: 14px; }
 .cp-car .sk-unverified { fill: #a3acb3; }
 .cp-car .sk-code { text-anchor: middle; font-size: 14px; font-weight: 700; fill: #3b464e; paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
+.cp-car .sk-charge { text-anchor: middle; font-size: 24px; font-weight: 700; fill: #12304a; paint-order: stroke; stroke: #fff; stroke-width: 5px; stroke-linejoin: round; }
 .cp-car .sk-glow, .cp-car .sk-coil, .cp-car .sk-glow-r, .cp-car .sk-coil-r { display: none; }
 .cp-car .sk-on .sk-glow, .cp-car .sk-on .sk-coil { display: inline; }
 .cp-car .sk-on.sk-regen .sk-glow, .cp-car .sk-on.sk-regen .sk-coil { display: none; }

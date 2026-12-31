@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  flowFromKw, batteryFillsOf, energyFlowStateOf, flowDots,
+  flowFromKw, batteryLevelOf, energyFlowStateOf, flowDots,
   FLOW_NONE, FLOW_DRIVE, FLOW_REGEN,
   GENERATOR_PATH, FRONT_PATH, REAR_PATH, MIN_GENERATOR_RPM,
 } from "../js/energy-flow.js";
@@ -38,28 +38,19 @@ test("正が給電(電池→車輪)、負が回生(車輪→電池)", () => {
   assert.equal(flowFromKw(200).strength, 1, "180kW で振り切れたまま");
 });
 
-test("電池は SOC に比例して塗る。取れなければ null", () => {
-  assert.equal(batteryFillsOf(NaN), null);
-  assert.deepEqual(batteryFillsOf(0), [0, 0, 0, 0, 0, 0]);
-  assert.deepEqual(batteryFillsOf(50), [1, 1, 1, 0, 0, 0], "ちょうど 3 段分");
-  assert.deepEqual(batteryFillsOf(100), [1, 1, 1, 1, 1, 1]);
-  assert.deepEqual(batteryFillsOf(120), [1, 1, 1, 1, 1, 1], "上でクランプ");
-  assert.deepEqual(batteryFillsOf(-5), [0, 0, 0, 0, 0, 0], "下でクランプ");
+test("電池の高さは SOC に比例する。取れなければ null", () => {
+  assert.equal(batteryLevelOf(NaN), null);
+  assert.equal(batteryLevelOf(undefined), null);
+  assert.equal(batteryLevelOf(0), null, "計器の数値と同じく、0 は取れていない扱い");
+  assert.equal(batteryLevelOf(50), 0.5);
+  assert.equal(batteryLevelOf(100), 1);
+  assert.equal(batteryLevelOf(120), 1, "上でクランプ");
 });
 
-test("端の 1 段が途中まで塗られる(切り上げで多く見せない)", () => {
-  // 2026-11-29 の指摘: 59.1% が 75% に見えていた。段を 6 つにしても切り上げない
-  const f = batteryFillsOf(59.1);
-  assert.deepEqual(f.slice(0, 3), [1, 1, 1], "3 段は満タン");
-  near(f[3], (59.1 - 50) / (100 / 6), 1e-9, "4 段目は 54.6% だけ");
-  assert.deepEqual(f.slice(4), [0, 0], "残りは空");
-  // 少しでも残っていれば 1 段目が少しだけ点く(全部空と見分けがつく)
-  near(batteryFillsOf(0.1)[0], 0.006, 1e-9);
-});
-
-test("SOC が 53〜66% の間で動くと塗りも動く(この走行で変化が見える)", () => {
-  const low = batteryFillsOf(53.1), high = batteryFillsOf(65.9);
-  assert.ok(high[3] > low[3], `${high[3]} > ${low[3]}`);
+test("残量を切り上げず、そのままの高さにする", () => {
+  // 2026-11-29 の指摘: 59.1% が 75% に見えていた
+  near(batteryLevelOf(59.1), 0.591, 1e-9);
+  near(batteryLevelOf(0.1), 0.001, 1e-9);
 });
 
 // ---- サンプルから状態を作る ----
@@ -67,7 +58,7 @@ test("SOC が 53〜66% の間で動くと塗りも動く(この走行で変化�
 test("CAN が無ければ流れを出さず、電池はグレー(null)にする", () => {
   const s = energyFlowStateOf(null);
   assert.equal(s.generating, false);
-  assert.equal(s.batteryFills, null);
+  assert.equal(s.batteryLevel, null);
   assert.equal(s.socPct, null, "数値も出さない(0% と読めてしまう)");
   assert.equal(s.front, null);
   assert.equal(s.rear, null);

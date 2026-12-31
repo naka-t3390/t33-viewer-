@@ -34,7 +34,6 @@ const MIN_FLOW_KW = 0.05;
 export const MIN_GENERATOR_RPM = 100;
 /** 発電の流れが最も強くなるエンジン回転。発電の最良点(1700〜2300rpm)の上端付近。 */
 const FULL_GENERATOR_RPM = 2500;
-const BATTERY_SEGMENT_COUNT = 6;
 /** これ以上の回生でテールランプを点ける(ブレーキを踏んでいなくても減速は見せる)。 */
 const STRONG_REGEN = 0.15;
 
@@ -61,21 +60,12 @@ export function flowFromKw(kw) {
 const axleOf = (torqueNm, rpm) => flowFromKw((torqueNm * rpm) / NM_RPM_PER_KW);
 
 /**
- * 電池の 6 段それぞれの塗り具合(0〜1)。取れなければ null。
+ * 電池の残量(0〜1)。取れなければ null。
  *
- * **切り上げにしない。** e-POWER の SOC は 50〜66% しか動かないので、段単位で点けると
- * 実際より多く見え、走行中もまったく変わらない(2026-11-29 の所有者指摘)。
- * **端の 1 段を途中まで塗って** SOC をそのまま映す。
+ * 切り上げず、SOC をそのまま高さにする。走行中の SOC は 55〜73% ほどしか動かないので、
+ * 段に分けると一部の段しか変わらず、止まって見える(2026-12-31 の所有者指摘)。
  */
-export function batteryFillsOf(socPct) {
-  if (!Number.isFinite(socPct)) return null;
-  const soc = clamp(socPct, 0, 100);
-  const fills = [];
-  for (let i = 0; i < BATTERY_SEGMENT_COUNT; i++) {
-    fills.push(clamp((soc * BATTERY_SEGMENT_COUNT) / 100 - i, 0, 1));
-  }
-  return fills;
-}
+export const batteryLevelOf = (socPct) => (socPct > 0 ? Math.min(socPct / 100, 1) : null);
 
 /**
  * 20Hz グリッドの 1 サンプルから、車の図に描く流れを決める。
@@ -88,7 +78,7 @@ export function energyFlowStateOf(sample) {
   const s = sample || {};
   if (!has) {
     return {
-      generating: false, generatorStrength: 0, batteryFills: null, socPct: null,
+      generating: false, generatorStrength: 0, batteryLevel: null, socPct: null,
       front: null, rear: null, brakeLight: false,
     };
   }
@@ -102,7 +92,7 @@ export function energyFlowStateOf(sample) {
   return {
     generating,
     generatorStrength: generating ? clamp(rpm / FULL_GENERATOR_RPM, 0, 1) : 0,
-    batteryFills: batteryFillsOf(s.socPct),
+    batteryLevel: batteryLevelOf(s.socPct),
     socPct: Number.isFinite(s.socPct) ? s.socPct : null,
     front,
     rear,

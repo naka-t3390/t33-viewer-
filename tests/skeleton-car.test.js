@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { skeletonCarSvg, arcPath, arrowPath, headPath, wheelTextsOf, isRegen } from "../js/skeleton-car.js";
+import { skeletonCarSvg, arcPath, arrowPath, headPath, wheelTextsOf, isRegen, batteryViewOf } from "../js/skeleton-car.js";
 import { FLOW_DRIVE, FLOW_NONE, FLOW_REGEN } from "../js/energy-flow.js";
 import { e4orceStateOf, wheelArrowOf, turnArcsOf, ACCEL_G_CENTER, WHEEL_FL } from "../js/e4orce-topview.js";
 
@@ -63,4 +63,23 @@ test("色の付いたタイヤは車体より手前、力の矢印より奥に�
   const tyre = svg.indexOf('data-sk="tyre-front"');
   assert.ok(svg.indexOf('class="sk-tail"') < tyre);
   assert.ok(tyre < svg.indexOf('data-sk="arrow0"'));
+});
+
+test("電池は残量に合わせて下から水位が上下し、数字も出す", () => {
+  const empty = batteryViewOf(0.001), half = batteryViewOf(0.5), full = batteryViewOf(1);
+  assert.equal(half.text, "50%");
+  assert.ok(Math.abs(half.height - full.height / 2) < 1e-9);
+  assert.ok(empty.y > half.y && half.y > full.y, "残量が増えるほど上へ");
+  for (const v of [empty, half, full]) {
+    assert.ok(Math.abs(v.y + v.height - (full.y + full.height)) < 1e-9, "底は動かない");
+  }
+});
+
+test("走行でよくある残量の幅(12/29 の実測 55〜73%)で、水位がはっきり動く", () => {
+  const moved = batteryViewOf(0.55).y - batteryViewOf(0.73).y;
+  assert.ok(moved > 15, `${moved}cm`);
+});
+
+test("電池の残量が取れなければ空にして --- と出す", () => {
+  assert.deepEqual([batteryViewOf(null).height, batteryViewOf(null).text], [0, "---"]);
 });
