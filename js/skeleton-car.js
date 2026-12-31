@@ -86,11 +86,27 @@ const DEFS = `<defs>
   <linearGradient id="sk-c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#12589c"/><stop offset=".3" stop-color="#8fd0ff"/><stop offset=".6" stop-color="#2f86d6"/><stop offset="1" stop-color="#0b4680"/></linearGradient>
   <linearGradient id="sk-r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a86200"/><stop offset=".3" stop-color="#ffe08a"/><stop offset=".6" stop-color="#e69a1c"/><stop offset="1" stop-color="#8a5a00"/></linearGradient>
   <linearGradient id="sk-t" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#171b1e"/><stop offset=".5" stop-color="#4c555c"/><stop offset="1" stop-color="#171b1e"/></linearGradient>
+  <linearGradient id="sk-td" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#12589c"/><stop offset=".5" stop-color="#5ab4ff"/><stop offset="1" stop-color="#12589c"/></linearGradient>
+  <linearGradient id="sk-tr" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b87200"/><stop offset=".5" stop-color="#ffc23d"/><stop offset="1" stop-color="#b87200"/></linearGradient>
   <filter id="sk-s" x="-40%" y="-20%" width="180%" height="140%"><feGaussianBlur stdDeviation="8"/></filter>
   <filter id="sk-q" filterUnits="userSpaceOnUse" x="-120" y="-240" width="240" height="480"><feGaussianBlur stdDeviation="6"/></filter></defs>`;
 
 // 足まわり: タイヤ・ディスク・アーム・ドライブシャフト
 const axle = (y, inner) => mirror(`<path d="M${inner} ${y}H70" stroke="${url('m')}" stroke-width="1"/><rect x="${inner}" y="${y - 3}" width="${66 - inner}" height="6" rx="2" fill="${url('m')}" stroke="#4c575f" stroke-width=".7"/><rect x="${inner + 1}" y="${y - 6}" width="8" height="12" rx="2.500" fill="#2b3237"/><rect x="55" y="${y - 6}" width="8" height="12" rx="2.500" fill="#2b3237"/><path d="M36 ${y - 27}L66 ${y - 8}M36 ${y + 27}L66 ${y + 8}" stroke="#8a969e" stroke-width="4.500" stroke-linecap="round"/><path d="M36 ${y - 27}L66 ${y - 8}M36 ${y + 27}L66 ${y + 8}" stroke="#e6ebee" stroke-width="1.500" stroke-linecap="round"/><rect x="64" y="${y - 17}" width="4.500" height="34" rx="1.500" fill="${url('m')}" stroke="#4c575f" stroke-width=".7"/><rect x="69" y="${y - 36}" width="23" height="72" rx="6.500" fill="${url('t')}"/><path d="M74 ${y - 34}V${y + 34}M80.500 ${y - 35}V${y + 35}M87 ${y - 34}V${y + 34}" stroke="#0c0f11" stroke-width="1.500"/>`);
+
+/**
+ * 働いている車軸のタイヤ。モーターの出力は青、回生は黄(実車のディスプレイと同じ)。
+ * 黒いタイヤの上に重ね、力が流れていない間は出さない。
+ */
+function tyres(key, y) {
+  const one = (x, cls, fill, glow, edge) => `<g class="${cls}">`
+    + `<rect x="${x - 3}" y="${y - 39}" width="29" height="78" rx="9" fill="${glow}" filter="${url("q")}"/>`
+    + `<rect x="${x}" y="${y - 36}" width="23" height="72" rx="6.5" fill="${url(fill)}" stroke="${edge}" stroke-width="1.5"/>`
+    + `<path d="M${x + 5} ${y - 34}V${y + 34}M${x + 11.5} ${y - 35}V${y + 35}M${x + 18} ${y - 34}V${y + 34}" stroke="${edge}" stroke-width="1.5"/></g>`;
+  const both = [-92, 69].map((x) =>
+    one(x, "sk-tyre-drive", "td", MOTOR.glow, "#0b4680") + one(x, "sk-tyre-regen", "tr", ENGINE.glow, "#8a5a00")).join("");
+  return `<g data-sk="${key}" class="sk-tyre">${both}</g><!--${key}-->`;
+}
 
 const frame = `${mirror(`<path d="M40-196V-96C40-80 62-78 62-60V70C62 92 42 90 42 108V206" fill="none" stroke="#a9b5bd" stroke-width="7" opacity=".7"/><path d="M40-196V-96C40-80 62-78 62-60V70C62 92 42 90 42 108V206" fill="none" stroke="#eef2f4" stroke-width="3" opacity=".9"/>`)}<path d="M-40-196H40M-62-20H62M-62 62H62M-42 198H42" stroke="#b4bfc6" stroke-width="5" opacity=".6"/>`;
 
@@ -166,7 +182,7 @@ const split = `<g transform="translate(152 5)" text-anchor="middle"><text class=
 const shape = `M0-234${HALF}Z`;
 const SVG = `<svg viewBox="-222 -246 444 492" role="img" aria-label="真上から見た T33。中のモーター、エンジン、電池の働きと、四輪の力の向き">${DEFS}
 <path d="M-84-206C-50-226 50-226 84-206L92 200C60 246-60 246-92 200Z" fill="#6d7880" opacity=".28" filter="${url("s")}" transform="translate(0 7)"/>
-${mirror(`<path d="${shape}" fill="#fff"/>`)}${axle(-135, 22)}${axle(135.5, 26)}${frame}${shell}
+${mirror(`<path d="${shape}" fill="#fff"/>`)}${axle(-135, 22)}${axle(135.5, 26)}${frame}${shell}${tyres("tyre-front", -135)}${tyres("tyre-rear", 135.5)}
 <rect x="-24" y="-120" width="48" height="17" rx="4" fill="${url("m")}" stroke="#4c575f"/>
 ${motor("front", "BM46", -53, -157, 50, 36, -166)}${engine}${motor("rear", "MM48", -27, 117, 54, 37, 169)}${battery}
 ${wire("wire-front", FRONT_PATH, MOTOR)}${wire("wire-gen", GENERATOR_PATH, ENGINE)}${wire("wire-rear", REAR_PATH, MOTOR)}
@@ -197,12 +213,13 @@ export function createSkeletonCar(root) {
   }
   const toggle = (node, cls, on) => node.classList.toggle(cls, on);
 
-  function drawFlow(key, body, path, flow, tMs) {
+  /** `lit` は流れに合わせて色を付けるもの(モーター・エンジン・タイヤ)。 */
+  function drawFlow(key, lit, path, flow, tMs) {
     const on = flow !== null && flow.flow !== FLOW_NONE;
-    toggle(body, "sk-on", on);
-    toggle(el[key], "sk-on", on);
-    toggle(body, "sk-regen", isRegen(flow));
-    toggle(el[key], "sk-regen", isRegen(flow));
+    for (const node of [...lit, el[key]]) {
+      toggle(node, "sk-on", on);
+      toggle(node, "sk-regen", isRegen(flow));
+    }
     if (!on) return;
     const dots = flowDots(path, flow, tMs / 1000);
     [...el[`${key}-dots`].children].forEach((c, i) => {
@@ -266,9 +283,9 @@ export function createSkeletonCar(root) {
 
   function update(sample, tMs, splitText) {
     const flow = energyFlowStateOf(sample);
-    drawFlow("wire-front", el.front, FRONT_PATH, flow.front, tMs);
-    drawFlow("wire-rear", el.rear, REAR_PATH, flow.rear, tMs);
-    drawFlow("wire-gen", el.engine, GENERATOR_PATH,
+    drawFlow("wire-front", [el.front, el["tyre-front"]], FRONT_PATH, flow.front, tMs);
+    drawFlow("wire-rear", [el.rear, el["tyre-rear"]], REAR_PATH, flow.rear, tMs);
+    drawFlow("wire-gen", [el.engine], GENERATOR_PATH,
       flow.generating ? { flow: FLOW_DRIVE, strength: flow.generatorStrength } : null, tMs);
     for (let k = 0; k < BATTERY_CELLS; k++) {
       set(el[`cell${k}`], "width", (flow.batteryFills ? CELL.w * flow.batteryFills[k] : 0).toFixed(1));

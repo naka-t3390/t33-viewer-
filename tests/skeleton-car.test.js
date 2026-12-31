@@ -47,3 +47,20 @@ test("黄色にするのは回生のときだけ(出力は青のまま)", () => 
   assert.equal(isRegen({ flow: FLOW_NONE, strength: 0 }), false);
   assert.equal(isRegen(null), false);
 });
+
+test("タイヤは前後の車軸ごとに 2 本ずつ、駆動の青と回生の黄を持つ(実車のディスプレイと同じ)", () => {
+  const svg = skeletonCarSvg();
+  for (const key of ["tyre-front", "tyre-rear"]) {
+    const group = svg.match(new RegExp(`<g data-sk="${key}" class="sk-tyre">(.*?)</g><!--${key}-->`, "s"));
+    assert.ok(group, key);
+    assert.equal(group[1].match(/class="sk-tyre-drive"/g).length, 2);
+    assert.equal(group[1].match(/class="sk-tyre-regen"/g).length, 2);
+  }
+});
+
+test("色の付いたタイヤは車体より手前、力の矢印より奥に描く", () => {
+  const svg = skeletonCarSvg();
+  const tyre = svg.indexOf('data-sk="tyre-front"');
+  assert.ok(svg.indexOf('class="sk-tail"') < tyre);
+  assert.ok(tyre < svg.indexOf('data-sk="arrow0"'));
+});

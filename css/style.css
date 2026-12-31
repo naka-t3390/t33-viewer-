@@ -225,6 +225,8 @@ video { display:block; aspect-ratio:16/9; height:auto;
 .cp-car .sk-on .sk-glow, .cp-car .sk-on .sk-coil { display: inline; }
 .cp-car .sk-on.sk-regen .sk-glow, .cp-car .sk-on.sk-regen .sk-coil { display: none; }
 .cp-car .sk-on.sk-regen .sk-glow-r, .cp-car .sk-on.sk-regen .sk-coil-r { display: inline; }
+.cp-car .sk-tyre-drive, .cp-car .sk-tyre-regen { display: none; }
+.cp-car .sk-tyre.sk-on:not(.sk-regen) .sk-tyre-drive, .cp-car .sk-tyre.sk-on.sk-regen .sk-tyre-regen { display: inline; }
 .cp-car .sk-case { stroke: #4c575f; stroke-width: 1.8; }
 .cp-car .sk-wind { stroke: #66727a; }
 .cp-car .sk-cyl { stroke: #8a969e; stroke-width: 1.6; }
