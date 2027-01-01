@@ -30,6 +30,7 @@ import {
   ePedalActiveOf,
 } from "./cockpit-model.js";
 import { turningOf, turnAt } from "./turning.js";
+import { altitudeM } from "./elevation.js";
 
 /** 既存バス `289` の車体速度のスケール(軌跡の再構成で使う。EV バスとは別係数)。 */
 export const SPEED_COUNTS_PER_KMH = 102.15;
@@ -184,6 +185,7 @@ const K_55B = idKey("55B"); // EV バス SOC b0-1
 const K_191 = idKey("191"); // EV バス 発電エンジン回転 b5-6
 const K_29A = idKey("29A"); // EV バス 車体速度 b4-5
 const K_50F = idKey("50F"); // EV バス 水温 b1 / 吸気温 b5
+const K_67D = idKey("67D"); // 既存バス 標高 b0-1(1Hz)
 const K_4B0 = idKey("4B0"); // EV バス 油温 b0
 const K_41A = idKey("41A"); // EV バス エンジン負荷 b3-4
 
@@ -356,6 +358,7 @@ export function createCanSignalParser(startMs) {
   const yaw = [];
   const frontTorque = [];
   const rearTorque = [];
+  const altitude = [];
   const grid = new CockpitGridBuilder();
   const C = COCKPIT_COLS;
   let carry = "";
@@ -448,6 +451,11 @@ export function createCanSignalParser(startMs) {
         if (i >= 0) grid.set(row, C.intakeC, intakeTempC(i));
         return;
       }
+      case K_67D: {
+        const v = u16(0);
+        if (v >= 0) altitude.push({ t, m: altitudeM(v) });
+        return;
+      }
       case K_4B0: {
         const v = u8(0);
         if (v >= 0) grid.set(row, C.oilC, oilTempC(v));
@@ -534,7 +542,8 @@ export function createCanSignalParser(startMs) {
       if (yaw.some((v, i) => i > 0 && v.t < yaw[i - 1].t)) yaw.sort(byT);
       if (frontTorque.some((v, i) => i > 0 && v.t < frontTorque[i - 1].t)) frontTorque.sort(byT);
       if (rearTorque.some((v, i) => i > 0 && v.t < rearTorque[i - 1].t)) rearTorque.sort(byT);
-      return { speed, yaw, frontTorque, rearTorque, cockpit: grid.finish() };
+      if (altitude.some((v, i) => i > 0 && v.t < altitude[i - 1].t)) altitude.sort(byT);
+      return { speed, yaw, frontTorque, rearTorque, altitude, cockpit: grid.finish() };
     },
   };
 }

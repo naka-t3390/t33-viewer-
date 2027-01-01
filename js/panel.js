@@ -105,5 +105,8 @@ export function createSessionPanel({ listEl, loadSessions, onSelect }) {
     }
   }
 
-  return { setDates, expandDate, markSelected, setDuration };
+  /** 実記録時間(秒)。stem -> 秒。まだ取得できていない記録は入っていない。 */
+  const getDurations = () => durations;
+
+  return { setDates, expandDate, markSelected, setDuration, getDurations };
 }

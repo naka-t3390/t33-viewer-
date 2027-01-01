@@ -77,13 +77,16 @@ export function isCockpitVisible() {
 }
 
 /** 端末画面を 1 度だけ組み立てる。セッションを開く前から空の箱にならないように先に作る。 */
-export function initCockpit() {
+export function initCockpit(options) {
   const root = cockpitEl();
-  if (root && !cockpitPanel) cockpitPanel = createCockpitPanel(root);
+  if (root && !cockpitPanel) cockpitPanel = createCockpitPanel(root, options);
   if (cockpitPanel) cockpitPanel.resize();
 }
 
-export function renderViewer(model, playback) {
+/**
+ * @param {number|null} [startAtSec] この位置(再生 0 秒からの秒)で開く。省略すると先頭。
+ */
+export function renderViewer(model, playback, startAtSec = null) {
   const { warnings } = model;
   // 表示中の軌跡。生の GPS で始まり、CAN による補正が済めば差し替わる(setCorrection)。
   let track = model.track;
@@ -107,6 +110,7 @@ export function renderViewer(model, playback) {
   let currentSeg = 0;
   let pendingSeek = null;      // loadedmetadata 後に適用するローカルシーク秒
   let pendingAutoplay = false; // loadedmetadata 後に自動再生するか
+  let stopAtGap = false;       // 時刻指定で開いた: 映像の無い時刻なら次へ進めず止める
   let lastAutoplay = false;    // 直近 loadSegment の autoplay 意図(エラー時スキップで引き継ぐ)
   let segRetries = 0;          // 今のセグメントを同じ位置から読み直した回数
   let lastLocalTime = 0;       // 直近の再生位置(読み直しをここから再開する)
@@ -152,6 +156,18 @@ export function renderViewer(model, playback) {
     return (base == null ? 0 : base) + (video.currentTime || 0);
   }
 
+  /**
+   * 指定された時刻がこの映像の終わりより後なら、終わりの手前で止めて知らせる。
+   * 黙って次の映像へ進むと、指定した時刻の映像だと思って見てしまう。
+   */
+  function holdBeforeGap(localTime) {
+    if (!Number.isFinite(video.duration) || localTime <= video.duration + 1) return false;
+    video.pause();
+    video.currentTime = Math.max(0, video.duration - 0.1);
+    setVideoNotice("指定した時刻は映像がありません。直前の映像の終わりを表示しています", true);
+    return true;
+  }
+
   async function loadSegment(i, localTime, autoplay) {
     if (i < 0 || i >= segments.length) return;
     // 先に決まっていた読み直しは、この読み込みで置き換わる。
@@ -176,7 +192,12 @@ export function renderViewer(model, playback) {
       const cur = baseOffsets[currentSeg] == null ? 0 : baseOffsets[currentSeg];
       baseOffsets[next] = cur + video.duration;
     }
-    if (pendingSeek != null) { try { video.currentTime = pendingSeek; } catch { /* 範囲外は無視 */ } pendingSeek = null; }
+    if (pendingSeek != null) {
+      if (stopAtGap && holdBeforeGap(pendingSeek)) pendingAutoplay = false;
+      else { try { video.currentTime = pendingSeek; } catch { /* 範囲外は無視 */ } }
+      pendingSeek = null;
+      stopAtGap = false;
+    }
     if (pendingAutoplay) {
       // 自動再生をブラウザに拒否されると、次セグメントの先頭で静止したまま何も起きない。
       // 握り潰すと利用者からは「10分ちょうどで止まった」としか見えず原因が追えないので、
@@ -257,7 +278,13 @@ export function renderViewer(model, playback) {
 
   if (segments.length > 0) {
     video.style.display = "";
-    loadSegment(0, 0, false); // 初期表示は先頭セグメントを頭出し（自動再生しない）
+    // 初期表示は頭出しだけ（自動再生しない）。時刻指定なら初めからその位置で開く
+    // （先頭を開いてから移ると、先頭の読み込みが後から位置を 0 へ戻すことがある）。
+    const first = startAtSec == null
+      ? { index: 0, localTime: 0 }
+      : segmentAtGlobalTime(segments, startAtSec);
+    stopAtGap = startAtSec != null;
+    loadSegment(first.index, first.localTime, false);
   } else {
     video.onloadedmetadata = null;
     video.onended = null;
@@ -521,18 +548,32 @@ export function renderViewer(model, playback) {
     // 再スケジュールは lifecycle.restartLoop が一元管理する(多重ループ防止)。
   }
 
-  // グローバル時刻(秒)へ移動する。地図のクリックから呼ばれる。
+  /** 高低差の図を差し替える。CAN を読み終えたとき(無ければ GPS で)呼ばれる。 */
+  function setElevation(profile) {
+    if (cockpitPanel) cockpitPanel.setElevation(profile, globalTime());
+  }
+
+  // グローバル時刻(秒)へ移動する。地図のクリックと時刻の指定から呼ばれる。
   // 再生状態は変えない ―― 再生中なら移動先から再生が続き、一時停止中は止まったまま。
-  function seekToGlobal(target) {
+  // stopsAtGap: 映像の無い時刻なら、次の映像へ進めずに止めて知らせる(時刻の指定のとき)。
+  function seekToGlobal(target, { stopsAtGap = false } = {}) {
     onSeek();
+    stopAtGap = stopsAtGap;
     if (segments.length > 1) {
       // 確定済み baseOffsets で対象セグメントとローカル時刻を求め、跨ぎシークする。
       const playlist = baseOffsets.map((b) => ({ baseOffsetSec: b }));
       const { index, localTime } = segmentAtGlobalTime(playlist, target);
       if (index >= 0 && index !== currentSeg) { loadSegment(index, localTime, !video.paused); return; }
-      if (index >= 0) { video.currentTime = localTime; return; }
+      if (index >= 0) { seekWithin(localTime); return; }
     }
-    video.currentTime = target; // 単一セグメント（従来動作）
+    seekWithin(target); // 単一セグメント（従来動作）
+  }
+  function seekWithin(localTime) {
+    // まだ開いている途中なら、開き終わったときの位置を差し替える。
+    if (pendingSeek != null) { pendingSeek = localTime; return; }
+    const held = stopAtGap && holdBeforeGap(localTime);
+    stopAtGap = false;
+    if (!held) video.currentTime = localTime;
   }
 
   lifecycle.bindResize(fit); // window への登録は1度だけ。常に最新の fit を呼ぶ
@@ -541,5 +582,5 @@ export function renderViewer(model, playback) {
   lifecycle.restartLoop(update); // 前回セッションのループを止めてから開始する
   // seekToGlobal は本番では地図のクリックから呼ばれる。外へも出しておくと、
   // 開発ハーネスが動画要素を直接触らずに(= currentSeg を壊さずに)時刻を指定できる。
-  return { setCorrection, setCockpit, seekToGlobal };
+  return { setCorrection, setCockpit, setElevation, seekToGlobal };
 }

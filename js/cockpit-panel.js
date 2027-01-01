@@ -1,7 +1,7 @@
 // 走行中の計器。白い画面で、端末(KYV46)の白い記録画面と同じ配色と意味づけを使う。
 //
 // 上から: 題 → 走行日時(録画時間) → 前トルク・車速・後トルク → スケルトンの車(e-4ORCE の矢印つき)
-//        → ドライブモードと e-Pedal → 数値の表
+//        → 高低差の図 → ドライブモードと e-Pedal → 数値の表
 //
 // 青=モーターの出力と放電、黄=エンジンの発電とモーターの回生(充電)、赤=後退や荷重の点。
 // ビューアのテーマには追従させない(暗い表示を選んでも計器は白のまま。2026-12-28 の指定)。
@@ -10,6 +10,8 @@
 
 import { cockpitModelOf } from "./cockpit-model.js";
 import { createSkeletonCar } from "./skeleton-car.js";
+import { createElevationChart } from "./elevation-chart.js";
+import { createJumpForm } from "./jump-form.js";
 
 const cell = (key, label, unit, cls = "") =>
   `<div class="cp-cell ${cls}"><small>${label}</small><span class="cp-v"><b data-cp="${key}">---</b><em>${unit}</em></span></div>`;
@@ -20,7 +22,8 @@ const torque = (key, label) => `<div class="cp-torque">
 
 const HTML = `
 <div class="cp-head"><b>T33 CAN/OBD2 Monitor</b></div>
-<div class="cp-date">走行日時 <b data-cp="date">---</b> <span class="cp-clock" data-cp="clock">(0:00.0)</span></div>
+<div class="cp-date">走行日時 <button type="button" class="cp-date-btn" data-cp="date" title="日時を指定して移動">---</button> <span class="cp-clock" data-cp="clock">(0:00.0)</span>
+  <form class="cp-jump" data-cp="jump" hidden></form></div>
 <div class="cp-nocan" data-cp="nocan">CAN なし</div>
 <div class="cp-top">
   ${torque("front", "前トルク")}
@@ -28,6 +31,7 @@ const HTML = `
   ${torque("rear", "後トルク")}
 </div>
 <div class="cp-car" data-cp="car"></div>
+<div class="cp-elev" data-cp="elev"></div>
 <div class="cp-modes">
   <span class="cp-tag" data-cp="shift">-</span><span class="cp-tag cp-lamp" data-cp="epedal">e-Pedal</span>
   <span class="cp-legend"><i class="cp-dot-motor"></i>出力<i class="cp-dot-engine"></i>発電・回生</span>
@@ -81,8 +85,9 @@ export const isChargingKw = (kw) => kw.verified && Number.parseFloat(kw.text) > 
  *
  * 返り値の `update(sample, tSec)` を再生ループから毎フレーム呼ぶ。`sample` は
  * `sampleCockpitAt` の戻り値(CAN が無い・範囲外なら null)。
+ * `onJump(ms)` は走行日時から時刻が指定されたときに呼ぶ(jump-form.js)。
  */
-export function createCockpitPanel(root) {
+export function createCockpitPanel(root, { onJump = async () => ({ ok: false }) } = {}) {
   root.classList.add("cockpit-panel");
   root.innerHTML = HTML;
 
@@ -92,10 +97,13 @@ export function createCockpitPanel(root) {
   el.soc.closest(".cp-cell").title = "電池そのものの充電率(CAN の値)。車の絵の % は実車のディスプレイの目盛りへの換算";
 
   const car = createSkeletonCar(el.car);
+  const elevation = createElevationChart(el.elev);
   // 文字を毎フレーム書き換えると無駄な再レイアウトが起きるので、変化したときだけ書く。
   const lastText = new Map();
   let peakKmh = 0;
   let startMs = NaN;
+  let lastSec = 0;
+  createJumpForm({ button: el.date, form: el.jump, currentMs: () => startMs + lastSec * 1000, onJump });
 
   function setText(node, text) {
     if (lastText.get(node) === text) return;
@@ -120,11 +128,13 @@ export function createCockpitPanel(root) {
     startMs = driveStartMs;
     peakKmh = 0;
     car.reset();
+    elevation.setProfile(null, "読み込み中…");
     lastText.clear();
   }
 
   function update(sample, tSec) {
     const m = cockpitModelOf(sample);
+    lastSec = tSec;
     el.nocan.classList.toggle("cp-on", !m.hasCan);
     setText(el.clock, clockText(tSec));
     setText(el.date, driveDateText(startMs, tSec));
@@ -164,10 +174,17 @@ export function createCockpitPanel(root) {
     setValue(el.steer, { text: steerText(steer), verified: Number.isFinite(steer) });
 
     car.update(sample, tSec * 1000, m.axleRatio);
+    elevation.update(tSec);
+  }
+
+  /** 高低差の図を差し替える。null なら「標高のデータなし」。 */
+  function setElevation(profile, tSec) {
+    elevation.setProfile(profile, "標高のデータなし");
+    elevation.update(tSec);
   }
 
   resize();
   // セッションを開く前でも「CAN なし」の見た目で出しておく(空の箱にしない)。
   update(null, 0);
-  return { update, resize, reset };
+  return { update, resize, reset, setElevation };
 }

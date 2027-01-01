@@ -76,11 +76,11 @@ export function parseKmlTrack(kmlText, videoStartMs) {
     const lon = Number(parts[0]);
     const lat = Number(parts[1]);
     if (Number.isNaN(lon) || Number.isNaN(lat)) continue;
-    track.push({
-      t: Math.round(((epochMs - videoStartMs) / 1000.0) * 1000) / 1000,
-      lat,
-      lon,
-    });
+    const point = { t: Math.round(((epochMs - videoStartMs) / 1000.0) * 1000) / 1000, lat, lon };
+    // 高さは CAN の標高が無い記録で、高低差の図の代わりに使う。
+    const alt = parts.length > 2 ? Number(parts[2]) : NaN;
+    if (Number.isFinite(alt)) point.alt = alt;
+    track.push(point);
   }
   return track;
 }

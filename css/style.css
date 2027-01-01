@@ -175,7 +175,20 @@ video { display:block; aspect-ratio:16/9; height:auto;
 .cockpit-panel .cp-head { display: flex; align-items: baseline; }
 .cockpit-panel .cp-clock { color: var(--cp-sub); }
 .cockpit-panel .cp-date { color: var(--cp-sub); white-space: nowrap; }
-.cockpit-panel .cp-date b { color: var(--cp-ink); font-weight: 600; }
+.cockpit-panel .cp-date { position: relative; }
+/* 押せる場所だと分かるよう、下線と ▾ を付ける。 */
+.cockpit-panel .cp-date-btn { font: inherit; font-weight: 600; color: var(--cp-ink); background: none; border: 0; border-bottom: 1px solid var(--cp-blue); padding: 0; cursor: pointer; }
+.cockpit-panel .cp-date-btn::after { content: " ▾"; color: var(--cp-blue); }
+.cockpit-panel .cp-jump { position: absolute; z-index: 5; top: calc(100% + 0.4em); left: 0; right: 0; padding: 0.8em; white-space: normal;
+  background: #fff; color: var(--cp-ink); border: 1px solid var(--cp-button-line); border-radius: 0.6em; box-shadow: 0 4px 16px rgb(0 0 0 / .18); }
+.cockpit-panel .cp-jump[hidden] { display: none; }
+.cockpit-panel .cp-jump label { display: inline-block; margin: 0 0.8em 0.5em 0; }
+.cockpit-panel .cp-jump input, .cockpit-panel .cp-jump button { font: inherit; color: var(--cp-ink); background: #fff; color-scheme: light; border: 1px solid var(--cp-button-line); border-radius: 0.4em; padding: 0.3em 0.5em; }
+.cockpit-panel .cp-jump button { cursor: pointer; padding: 0.35em 1em; margin-right: 0.5em; }
+.cockpit-panel .cp-jump button[type="submit"] { background: var(--cp-blue); border-color: var(--cp-blue); color: #fff; }
+.cockpit-panel .cp-jump button:disabled { opacity: .5; cursor: default; }
+.cockpit-panel .cp-jump p { margin: 0.5em 0 0; }
+.cockpit-panel .cp-jump p:empty { display: none; }
 /* CAN が無い/落ちた区間。もっともらしい値を出さず、はっきり言う。 */
 .cockpit-panel .cp-nocan { display: none; color: var(--cp-red); font-weight: 600; }
 .cockpit-panel .cp-nocan.cp-on { display: block; }
@@ -189,7 +202,17 @@ video { display:block; aspect-ratio:16/9; height:auto;
 /* 12bit の上限に届いた疑い。未解決なので印だけ出す。 */
 .cockpit-panel .cp-saturated { color: var(--cp-amber) !important; text-decoration: underline dotted; }
 
-.cockpit-panel .cp-car { flex: 1 1 0; min-height: 0; }
+/* 車は絵の比のまま置き、余った高さは下の高低差の図に回す。 */
+.cockpit-panel .cp-car { flex: 0 1 auto; aspect-ratio: 444 / 470; min-height: 0; }
+.cockpit-panel .cp-elev { flex: 1 1 0; min-height: 5em; display: flex; flex-direction: column; color: var(--cp-sub); }
+.cockpit-panel .cp-elev-head, .cockpit-panel .cp-elev-foot { display: flex; justify-content: space-between; align-items: baseline; white-space: nowrap; }
+.cockpit-panel .cp-elev-head b { font-size: 1.28em; font-weight: 600; color: var(--cp-ink); }
+.cockpit-panel .cp-elev-head em { font-style: normal; margin-left: 0.5em; color: var(--cp-amber); }
+.cockpit-panel .cp-elev > svg { flex: 1 1 0; min-height: 0; width: 100%; }
+.cockpit-panel .cp-elev-empty > svg, .cockpit-panel .cp-elev-empty .cp-elev-foot { visibility: hidden; }
+.cp-elev-ahead { fill: #cfd6db; }
+.cp-elev-done { fill: #7fb2e0; }
+.cp-elev-now { stroke: #d3261d; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .cockpit-panel .cp-car svg { display: block; width: 100%; height: 100%; }
 
 .cockpit-panel .cp-modes { display: flex; align-items: center; gap: 0.45em; padding: 0.3em 0 0.55em; }
@@ -257,4 +280,5 @@ video { display:block; aspect-ratio:16/9; height:auto;
   .stage { display: block; }
   #cockpit { width: min(100% - 24px, 420px); height: auto; aspect-ratio: auto; margin: 8px auto 12px; }
   .cockpit-panel .cp-car { flex: none; aspect-ratio: 444 / 492; }
+  .cockpit-panel .cp-elev { flex: none; height: 9em; }
 }

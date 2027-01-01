@@ -8,6 +8,8 @@ import { renderViewer, initCockpit } from "./viewer.js";
 import { buildMediaUrl } from "./media-range.js";
 import { buildPlayback } from "./playback.js";
 import { createSessionPanel } from "./panel.js";
+import { buildElevationProfile } from "./elevation.js";
+import { findSessionAt, nearbyTimes, folderNameOf, dateTextOf } from "./time-jump.js";
 
 const $ = (id) => document.getElementById(id);
 const setStatus = (msg) => { $("status").textContent = msg || ""; };
@@ -15,6 +17,7 @@ const setError = (msg) => { $("error").textContent = msg || ""; };
 
 let dates = [];   // [{id, name, label}] 走行日（最新が先頭）
 let panel = null; // createSessionPanel の戻り値
+let opened = null; // 表示中の記録 {stem, startMs, viewer}
 let opSeq = 0;    // 非同期レースガード：最新の操作のみ反映する連番
 let swStreaming = false; // SW による動画ストリーミングが使えるか
 
@@ -115,18 +118,59 @@ async function fillDurations(sessions) {
   return durationByStem;
 }
 
-// 時刻セッションを開く（描画は既存のまま。パネルのカード選択から呼ばれる）
-async function openSession(s) {
+const DAY_MS = 24 * 3600 * 1000;
+// 動画の再生位置は端数が切り捨てられ、ちょうどを指定すると 1 秒前の表示になることがある。
+const SEEK_MARGIN_MS = 50;
+
+// 指定された日時の映像へ移る。同じ記録の中なら再生位置だけを変え、別の記録なら開き直す。
+// 戻り値の message は入力欄に出す(移れなかったときは今の画面を変えない)。
+async function jumpTo(targetMs) {
+  if (dates.length === 0) return { ok: false, message: "先に Google でログインしてください" };
+  const seq = opSeq;
+  const sessionsOn = async (ms) => {
+    const d = dates.find((x) => x.name === folderNameOf(ms));
+    return d ? panel.expandDate(d) : [];
+  };
+  const sessions = await sessionsOn(targetMs);
+  // 当日に無ければ、前日から日付をまたいで続いた記録を当たる。
+  const hit = findSessionAt(sessions, panel.getDurations(), targetMs)
+    || findSessionAt(await sessionsOn(targetMs - DAY_MS), panel.getDurations(), targetMs);
+  // 探している間に利用者が別の記録を選んだら、そちらを優先する。
+  if (seq !== opSeq) return { ok: false, message: "別の記録が選ばれたので、移動を取りやめました" };
+  if (!hit) {
+    const near = nearbyTimes(sessions, targetMs);
+    return {
+      ok: false,
+      message: near.length
+        ? `この時刻の記録はありません。近い記録の開始: ${near.join("、")}`
+        : `${dateTextOf(targetMs)} の記録はありません`,
+    };
+  }
+  if ((hit.mp4s || []).length === 0) return { ok: false, message: `${hit.timeLabel} の記録には映像がありません` };
+  setError("");
+  if (opened && opened.stem === hit.stem) {
+    opened.viewer.seekToGlobal((targetMs + SEEK_MARGIN_MS - opened.startMs) / 1000, { stopsAtGap: true });
+    return { ok: true };
+  }
+  panel.markSelected(hit.stem);
+  const ok = await openSession(hit, targetMs);
+  return ok ? { ok } : { ok, message: "記録を開けませんでした" };
+}
+
+// 時刻セッションを開く（パネルのカード選択と、日時の指定から呼ばれる）。
+// targetMs を渡すと、その日時の位置で開く。開けたら true。
+async function openSession(s, targetMs = null) {
   const seq = ++opSeq;
+  opened = null;
   setError("");
   setStatus(`${s.dateLabel} ${s.timeLabel} を読み込み中…`);
   try {
     const csvText = await downloadText(s.csv);
-    if (seq !== opSeq) return;
+    if (seq !== opSeq) return false;
     const kmlText = s.kml ? await downloadText(s.kml) : "";
-    if (seq !== opSeq) return;
+    if (seq !== opSeq) return false;
     const jsonText = s.json ? await downloadText(s.json) : "";
-    if (seq !== opSeq) return;
+    if (seq !== opSeq) return false;
     // 10分セグメント分割された連番mp4を1本のプレイリストとして扱う（H3）。
     // _video.json の集約メタがあれば絶対時刻で baseOffset を確定、無ければ
     // name 昇順＋実測 duration へフォールバック（viewer 側が累積する）。
@@ -150,14 +194,17 @@ async function openSession(s) {
       });
     }
     const model = buildViewModel(csvText, kmlText, jsonText, hasVideo);
-    const viewer = renderViewer(model, playback);
+    const viewer = renderViewer(model, playback, targetMs === null ? null : (targetMs + SEEK_MARGIN_MS - model.startMs) / 1000);
+    opened = { stem: s.stem, startMs: model.startMs, viewer };
     setStatus(`記録開始 ${s.dateLabel} ${s.timeLabel}`);
     // 生の GPS 軌跡で先に表示し、CAN による補正は裏で計算して差し替える(再生は止めない)。
     correctTrackInBackground(s, model, viewer, seq);
+    return true;
   } catch (e) {
-    if (seq !== opSeq) return;
+    if (seq !== opSeq) return false;
     setError(String(e.message || e));
     setStatus("");
+    return false;
   }
 }
 
@@ -165,14 +212,19 @@ async function openSession(s) {
 // ほぼ毎回取れるので、これで走行経路を組み、GPS は出発位置と補正点にだけ使う(dead-reckoning.js)。
 // 元の KML/CSV は変えない。補正できない・失敗したときは生の軌跡のまま。
 async function correctTrackInBackground(s, model, viewer, seq) {
-  if (!s.can || !viewer) return;
+  if (!viewer) return;
+  // CAN が無い・読めない記録では、高低差を GPS の高さで描く。
+  if (!s.can) { viewer.setElevation(buildElevationProfile(null, model.track)); return; }
   const canCorrectTrack = model.track.length >= 2;
   if (canCorrectTrack) viewer.setCorrection({ state: "loading" });
+  let hasSignals = false;
   try {
     const signals = await downloadCanSignals(s.can, model.startMs);
     if (seq !== opSeq) return; // その間に別のセッションへ切り替わった
     // 端末画面パネルの値(20Hz グリッド)。同じ 1 パスで作られているので追加のダウンロードは無い。
     viewer.setCockpit(signals.cockpit);
+    viewer.setElevation(buildElevationProfile(signals, model.track));
+    hasSignals = true;
     if (canCorrectTrack) {
       const result = correctTrack(model.track, signals);
       viewer.setCorrection(result ? { state: "ready", result } : { state: "none" });
@@ -180,6 +232,7 @@ async function correctTrackInBackground(s, model, viewer, seq) {
   } catch (e) {
     if (seq !== opSeq) return;
     console.warn(`CAN 信号の読み込みに失敗しました: ${s.stem}`, e);
+    if (!hasSignals) viewer.setElevation(buildElevationProfile(null, model.track));
     if (canCorrectTrack) viewer.setCorrection({ state: "failed" });
   }
 }
@@ -213,7 +266,7 @@ function wire() {
     document.getElementById("panel").classList.toggle("closed");
   });
   // 端末画面は常に表示する(グラフモードは 2026-12-13 に廃止)。
-  initCockpit();
+  initCockpit({ onJump: jumpTo });
 }
 
 // 一度許可済みなら、ページを開いただけで無操作の再認証を試す。
