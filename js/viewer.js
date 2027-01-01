@@ -1,3 +1,4 @@
+import { highlightLabels } from "./highlights.js";
 import { getThemeColors, onThemeChange } from "./theme.js";
 import { segmentAtGlobalTime } from "./parse.js";
 import { createFollowHold } from "./follow-hold.js";
@@ -300,6 +301,8 @@ export function renderViewer(model, playback, startAtSec = null) {
   let lmap = null, lmarker = null;
   // CAN による補正の受け口。軌跡なしセッション(地図なし)では何もしない。
   let setCorrection = () => {};
+  // 最高速度・最高標高の印の受け口。同じく地図が無ければ何もしない。
+  let setHighlights = () => {};
   // ヘッドアップ(進行方向を上)および動画再生中の自車追従の状態。
   // applyMapView(t) / onVideoPlay() / onSeek() は地図生成時に実体を差し込む(軌跡なしでは no-op)。
   let applyMapView = () => {};
@@ -365,7 +368,32 @@ export function renderViewer(model, playback, startAtSec = null) {
       if (src) src.setData(trackData());
       lastAppliedJ = null; // ヘッドアップの追従を取り直す
       lastAppliedBearing = null;
+      placeHighlights(); // 軌跡が動いたぶん、印も線の上へ置き直す
     }
+    // 最高速度と最高標高の印。時刻で持ち、その時刻の軌跡の上に置く。
+    let highlights = []; // [{t, marker}]
+    function placeHighlights() {
+      for (const h of highlights) {
+        const p = track[nearest(trackTimes, h.t)];
+        h.marker.setLngLat([p.lon, p.lat]);
+      }
+    }
+    setHighlights = ({ speed, elevation, elevationSource }) => {
+      for (const h of highlights) h.marker.remove();
+      const text = highlightLabels({ speed, elevation, elevationSource });
+      const make = (peak, label, kind, anchor) => {
+        const el = document.createElement("div");
+        el.className = `peak-marker peak-${kind}`;
+        el.textContent = label;
+        return { t: peak.t, marker: new maplibregl.Marker({ element: el, anchor }) };
+      };
+      // 2 つが近くても文字が重ならないよう、速度は上、標高は下に出す。
+      highlights = [];
+      if (speed) highlights.push(make(speed, text.speed, "speed", "bottom"));
+      if (elevation) highlights.push(make(elevation, text.elevation, "elevation", "top"));
+      placeHighlights();
+      for (const h of highlights) h.marker.addTo(lmap);
+    };
     lmap.on("load", updateTrackLayer);
     lmap.on("style.load", updateTrackLayer);
     // 自車マーカー(DOM要素。見た目は CSS .car-marker)
@@ -523,6 +551,10 @@ export function renderViewer(model, playback, startAtSec = null) {
       cockpitPanel.update(sampleCockpitAt(cockpitGrid, globalTime()), globalTime());
     }
   }
+  /** CAN を読み始めた("loading")・読めなかった("failed")・読み終えた("done")を計器へ伝える。 */
+  function setCanState(state) {
+    if (cockpitPanel) cockpitPanel.setCanState(state);
+  }
   currentThemeCallback = (colors) => {
     if (lmap) {
       lmap.setStyle(colors.mapStyle);
@@ -550,10 +582,15 @@ export function renderViewer(model, playback, startAtSec = null) {
 
   /** 高低差の図を差し替える。CAN を読み終えたとき(無ければ GPS で)呼ばれる。 */
   function setElevation(profile) {
-    if (cockpitPanel) cockpitPanel.setElevation(profile, globalTime());
+    if (!cockpitPanel) return;
+    const seek = (t) => {
+      setVideoNotice(""); // 前の場所で出した「映像がありません」を残さない
+      seekToGlobal(t, { stopsAtGap: true });
+    };
+    cockpitPanel.setElevation(profile, globalTime(), segments.length > 0 ? seek : null);
   }
 
-  // グローバル時刻(秒)へ移動する。地図のクリックと時刻の指定から呼ばれる。
+  // グローバル時刻(秒)へ移動する。地図・高低差の図のクリックと、時刻の指定から呼ばれる。
   // 再生状態は変えない ―― 再生中なら移動先から再生が続き、一時停止中は止まったまま。
   // stopsAtGap: 映像の無い時刻なら、次の映像へ進めずに止めて知らせる(時刻の指定のとき)。
   function seekToGlobal(target, { stopsAtGap = false } = {}) {
@@ -582,5 +619,5 @@ export function renderViewer(model, playback, startAtSec = null) {
   lifecycle.restartLoop(update); // 前回セッションのループを止めてから開始する
   // seekToGlobal は本番では地図のクリックから呼ばれる。外へも出しておくと、
   // 開発ハーネスが動画要素を直接触らずに(= currentSeg を壊さずに)時刻を指定できる。
-  return { setCorrection, setCockpit, setElevation, seekToGlobal };
+  return { setCorrection, setCanState, setCockpit, setElevation, setHighlights, seekToGlobal };
 }

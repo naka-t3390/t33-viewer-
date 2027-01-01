@@ -9,13 +9,18 @@ function makeEl(name) {
     dataset: { jump: name }, value: "", textContent: "", hidden: false, disabled: false, attrs: {},
     setAttribute(k, v) { this.attrs[k] = v; },
     focus() {},
+    children: [],
+    replaceChildren(...nodes) { this.children = nodes; },
     addEventListener(type, fn) { on[type] = fn; },
     fire: (type, e = {}) => on[type]({ preventDefault() {}, ...e }),
   };
 }
 
+const buttonsOf = (el) => el.near.children.filter((c) => typeof c !== "string");
+globalThis.document = { createElement: makeEl };
+
 function setup(onJump, currentMs = Date.parse("2026-12-29T10:02:11+09:00")) {
-  const el = Object.fromEntries(["date", "time", "go", "close", "note"].map((n) => [n, makeEl(n)]));
+  const el = Object.fromEntries(["date", "time", "go", "close", "note", "near"].map((n) => [n, makeEl(n)]));
   const form = makeEl("form");
   form.querySelectorAll = () => Object.values(el);
   const button = makeEl("button");
@@ -73,4 +78,27 @@ test("Esc で閉じる", () => {
   button.fire("click");
   form.fire("keydown", { key: "Escape" });
   assert.equal(form.hidden, true);
+});
+test("近い記録はボタンで出て、押すとその開始時刻へ移って閉じる", async () => {
+  const near = ["07:42:20", "09:11:10"].map((t) => Date.parse(`2026-12-29T${t}+09:00`));
+  const asked = [];
+  const { el, form, button } = setup(async (ms) => {
+    asked.push(ms);
+    return near.includes(ms) ? { ok: true } : { ok: false, message: "ありません", near };
+  });
+  button.fire("click");
+  await form.fire("submit");
+  assert.deepEqual(buttonsOf(el).map((b) => b.textContent), ["07:42:20", "09:11:10"]);
+  await buttonsOf(el)[1].fire("click");
+  assert.equal(asked.at(-1), near[1]);
+  assert.equal(el.time.value, "09:11:10");
+  assert.equal(form.hidden, true);
+});
+test("開き直すと、前に出した近い記録は消えている", async () => {
+  const { el, form, button } = setup(async () => ({ ok: false, near: [Date.parse("2026-12-29T07:42:20+09:00")] }));
+  button.fire("click");
+  await form.fire("submit");
+  button.fire("click");
+  button.fire("click");
+  assert.equal(buttonsOf(el).length, 0);
 });

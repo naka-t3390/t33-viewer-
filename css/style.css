@@ -72,6 +72,13 @@ video { display:block; aspect-ratio:16/9; height:auto;
 /* 自車マーカー(MapLibre Marker の DOM 要素) */
 .car-marker { width:14px; height:14px; border-radius:50%; background:#0067c5;
               border:2px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.45); }
+/* 最高速度・最高標高の印。吹き出しの先が軌跡の上を指す。下の軌跡を押せるよう、押しても反応しない。 */
+.peak-marker { --peak:#d3261d; padding:2px 8px; border-radius:6px; background:var(--peak); color:#fff; font-size:12px; font-weight:600; white-space:nowrap;
+               margin-top:-9px; box-shadow:0 1px 4px rgba(0,0,0,.4); pointer-events:none; }
+.peak-marker::after { content:""; position:absolute; left:50%; margin-left:-6px; border:6px solid transparent; }
+.peak-speed::after { top:100%; border-top-color:var(--peak); }
+.peak-elevation { --peak:#2e7d32; margin-top:9px; }
+.peak-elevation::after { bottom:100%; border-bottom-color:var(--peak); }
 #map .maplibregl-ctrl-attrib { font-size:10px; background:var(--ctrl-bg) !important; color:var(--text-muted) !important; }
 #map .maplibregl-ctrl-attrib a { color:var(--active-bg) !important; }
 .maplibregl-ctrl-group { background:var(--btn-bg) !important; border:1px solid var(--border) !important; }
@@ -188,10 +195,13 @@ video { display:block; aspect-ratio:16/9; height:auto;
 .cockpit-panel .cp-jump button[type="submit"] { background: var(--cp-blue); border-color: var(--cp-blue); color: #fff; }
 .cockpit-panel .cp-jump button:disabled { opacity: .5; cursor: default; }
 .cockpit-panel .cp-jump p { margin: 0.5em 0 0; }
-.cockpit-panel .cp-jump p:empty { display: none; }
+.cockpit-panel .cp-jump p:empty, .cockpit-panel .cp-jump-near:empty { display: none; }
+.cockpit-panel .cp-jump-near { margin-top: 0.5em; line-height: 2.4; }
+.cockpit-panel .cp-jump .cp-jump-near button { color: var(--cp-blue); border-color: var(--cp-blue); }
 /* CAN が無い/落ちた区間。もっともらしい値を出さず、はっきり言う。 */
 .cockpit-panel .cp-nocan { display: none; color: var(--cp-red); font-weight: 600; }
 .cockpit-panel .cp-nocan.cp-on { display: block; }
+.cockpit-panel .cp-nocan.cp-loading { color: var(--cp-blue); }
 
 .cockpit-panel .cp-top { display: grid; grid-template-columns: 1fr 1.25fr 1fr; align-items: end; text-align: center; margin-top: 0.4em; }
 .cockpit-panel .cp-torque { display: flex; flex-direction: column; min-width: 0; }
@@ -210,6 +220,7 @@ video { display:block; aspect-ratio:16/9; height:auto;
 .cockpit-panel .cp-elev-head em { font-style: normal; margin-left: 0.5em; color: var(--cp-amber); }
 .cockpit-panel .cp-elev > svg { flex: 1 1 0; min-height: 0; width: 100%; }
 .cockpit-panel .cp-elev-empty > svg, .cockpit-panel .cp-elev-empty .cp-elev-foot { visibility: hidden; }
+.cp-elev-seek > svg { cursor: pointer; }
 .cp-elev-ahead { fill: #cfd6db; }
 .cp-elev-done { fill: #7fb2e0; }
 .cp-elev-now { stroke: #d3261d; stroke-width: 1.5; vector-effect: non-scaling-stroke; }

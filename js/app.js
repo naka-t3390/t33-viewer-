@@ -9,6 +9,7 @@ import { buildMediaUrl } from "./media-range.js";
 import { buildPlayback } from "./playback.js";
 import { createSessionPanel } from "./panel.js";
 import { buildElevationProfile } from "./elevation.js";
+import { peakSpeed, peakElevation } from "./highlights.js";
 import { findSessionAt, nearbyTimes, folderNameOf, dateTextOf } from "./time-jump.js";
 
 const $ = (id) => document.getElementById(id);
@@ -123,7 +124,8 @@ const DAY_MS = 24 * 3600 * 1000;
 const SEEK_MARGIN_MS = 50;
 
 // 指定された日時の映像へ移る。同じ記録の中なら再生位置だけを変え、別の記録なら開き直す。
-// 戻り値の message は入力欄に出す(移れなかったときは今の画面を変えない)。
+// 戻り値の message は入力欄に出す(移れなかったときは今の画面を変えない)。near は近い記録の
+// 開始時刻(epoch ms)で、押すと移れるボタンになる。
 async function jumpTo(targetMs) {
   if (dates.length === 0) return { ok: false, message: "先に Google でログインしてください" };
   const seq = opSeq;
@@ -137,16 +139,14 @@ async function jumpTo(targetMs) {
     || findSessionAt(await sessionsOn(targetMs - DAY_MS), panel.getDurations(), targetMs);
   // 探している間に利用者が別の記録を選んだら、そちらを優先する。
   if (seq !== opSeq) return { ok: false, message: "別の記録が選ばれたので、移動を取りやめました" };
+  const near = nearbyTimes(sessions, targetMs);
   if (!hit) {
-    const near = nearbyTimes(sessions, targetMs);
-    return {
-      ok: false,
-      message: near.length
-        ? `この時刻の記録はありません。近い記録の開始: ${near.join("、")}`
-        : `${dateTextOf(targetMs)} の記録はありません`,
-    };
+    const message = sessions.length ? "この時刻の記録はありません。" : `${dateTextOf(targetMs)} の記録はありません`;
+    return { ok: false, message, near };
   }
-  if ((hit.mp4s || []).length === 0) return { ok: false, message: `${hit.timeLabel} の記録には映像がありません` };
+  if ((hit.mp4s || []).length === 0) {
+    return { ok: false, message: `${hit.timeLabel} の記録には映像がありません。`, near };
+  }
   setError("");
   if (opened && opened.stem === hit.stem) {
     opened.viewer.seekToGlobal((targetMs + SEEK_MARGIN_MS - opened.startMs) / 1000, { stopsAtGap: true });
@@ -208,22 +208,35 @@ async function openSession(s, targetMs = null) {
   }
 }
 
+// 高低差の図と、地図の最高速度・最高標高の印を出す。signals が null(CAN なし)なら GPS と走行CSV で代える。
+function showElevationAndPeaks(viewer, model, signals) {
+  const profile = buildElevationProfile(signals, model.track);
+  viewer.setElevation(profile);
+  viewer.setHighlights({
+    speed: peakSpeed(signals && signals.cockpit, model.samples),
+    elevation: peakElevation(profile),
+    elevationSource: profile && profile.source,
+  });
+}
+
 // GPS は測位を失うと最後の位置を返し続け、復帰時に数百 m 飛ぶ。シャシ系の CAN(車速・ヨーレート)は
 // ほぼ毎回取れるので、これで走行経路を組み、GPS は出発位置と補正点にだけ使う(dead-reckoning.js)。
 // 元の KML/CSV は変えない。補正できない・失敗したときは生の軌跡のまま。
 async function correctTrackInBackground(s, model, viewer, seq) {
   if (!viewer) return;
   // CAN が無い・読めない記録では、高低差を GPS の高さで描く。
-  if (!s.can) { viewer.setElevation(buildElevationProfile(null, model.track)); return; }
+  if (!s.can) { showElevationAndPeaks(viewer, model, null); return; }
   const canCorrectTrack = model.track.length >= 2;
   if (canCorrectTrack) viewer.setCorrection({ state: "loading" });
   let hasSignals = false;
+  viewer.setCanState("loading");
   try {
     const signals = await downloadCanSignals(s.can, model.startMs);
     if (seq !== opSeq) return; // その間に別のセッションへ切り替わった
     // 端末画面パネルの値(20Hz グリッド)。同じ 1 パスで作られているので追加のダウンロードは無い。
+    viewer.setCanState("done");
     viewer.setCockpit(signals.cockpit);
-    viewer.setElevation(buildElevationProfile(signals, model.track));
+    showElevationAndPeaks(viewer, model, signals);
     hasSignals = true;
     if (canCorrectTrack) {
       const result = correctTrack(model.track, signals);
@@ -232,7 +245,10 @@ async function correctTrackInBackground(s, model, viewer, seq) {
   } catch (e) {
     if (seq !== opSeq) return;
     console.warn(`CAN 信号の読み込みに失敗しました: ${s.stem}`, e);
-    if (!hasSignals) viewer.setElevation(buildElevationProfile(null, model.track));
+    if (!hasSignals) {
+      viewer.setCanState("failed");
+      showElevationAndPeaks(viewer, model, null);
+    }
     if (canCorrectTrack) viewer.setCorrection({ state: "failed" });
   }
 }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { altitudeM, buildElevationProfile, elevationAt } from "../js/elevation.js";
+import { altitudeM, buildElevationProfile, elevationAt, timeAtKm } from "../js/elevation.js";
 import { areaPath } from "../js/elevation-chart.js";
 import { createCanSignalParser } from "../js/can-signals.js";
 import { parseKmlTrack } from "../js/parse.js";
@@ -80,4 +80,17 @@ test("平らな道の数 m の差を、枠いっぱいの山に見せない", ()
   const flat = areaPath({ points: [{ km: 0, m: 10 }, { km: 1, m: 15 }], minM: 10, maxM: 15, totalKm: 1 });
   const ys = [...flat.matchAll(/,([\d.]+)/g)].map((m) => Number(m[1])).filter((y) => y < 100);
   assert.ok(Math.max(...ys) - Math.min(...ys) < 15, flat);
+});
+test("走行距離から、その地点を通った時刻を求める。端の外は端に留める", () => {
+  const p = buildElevationProfile({ speed, altitude }, []);
+  near(timeAtKm(p, 1), 60);
+  near(timeAtKm(p, 1.0083), 60.5);
+  assert.equal(timeAtKm(p, -1), 0);
+  assert.equal(timeAtKm(p, 99), 120);
+});
+test("停車した地点を指したら、着いた時刻にする", () => {
+  const stop = speed.map((q) => (q.t > 40 && q.t <= 80 ? { ...q, kmh: 0 } : q));
+  const p = buildElevationProfile({ speed: stop, altitude }, []);
+  const at60 = elevationAt(p, 60).km;
+  near(timeAtKm(p, at60), 41, 0.1);
 });

@@ -73,10 +73,10 @@ export function findSessionAt(sessions, durationByStem, targetMs) {
   return end === null || targetMs <= end ? best : null;
 }
 
-/** `targetMs` の直前と直後に始まった記録の開始時刻。案内文に使う。 */
+/** `targetMs` の直前と直後に始まった、映像のある記録の開始時刻(epoch ms)。移動先の候補に出す。 */
 export function nearbyTimes(sessions, targetMs) {
-  const starts = sessions.map((s) => sessionStartMs(s.stem)).filter((v) => v !== null).sort((a, b) => a - b);
+  const starts = sessions.filter((s) => (s.mp4s || []).length > 0).map((s) => sessionStartMs(s.stem)).filter((v) => v !== null).sort((a, b) => a - b);
   const before = starts.filter((v) => v <= targetMs).at(-1);
   const after = starts.find((v) => v > targetMs);
-  return [before, after].filter((v) => v !== undefined).map(timeTextOf);
+  return [before, after].filter((v) => v !== undefined);
 }

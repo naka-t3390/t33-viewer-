@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clockText, driveDateText, steerText, isRegenKw, isChargingKw } from "../js/cockpit-panel.js";
+import { clockText, driveDateText, steerText, isRegenKw, isChargingKw, canNoticeText } from "../js/cockpit-panel.js";
 
 test("舵角は左右を文字で書く(左が正)", () => {
   assert.equal(steerText(12.4), "左12°");
@@ -47,4 +47,10 @@ test("録画時間は、走行日時の後ろに置けるよう括弧つきの�
 
 test("録画時間は、秒の四捨五入で 60.0 秒にならず次の分へ繰り上がる", () => {
   assert.equal(clockText(59.97), "(1:00.0)");
+});
+
+test("CAN を読んでいる間は「なし」と出さず、読み込み中と分かるようにする", () => {
+  assert.equal(canNoticeText("loading"), "CAN 読み込み中…");
+  assert.equal(canNoticeText("failed"), "CAN を読み込めませんでした");
+  assert.equal(canNoticeText("done"), "CAN なし");
 });

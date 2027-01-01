@@ -80,6 +80,10 @@ export const isRegenKw = (kw) => kw.verified && Number.parseFloat(kw.text) < 0;
 /** 電池の文字を黄色にするか。電池の kW は正が充電。 */
 export const isChargingKw = (kw) => kw.verified && Number.parseFloat(kw.text) > 0;
 
+/** 計器に値が無いときの案内。読んでいる途中を「なし」と出すと、記録が無いように見えてしまう。 */
+export const canNoticeText = (state) =>
+  state === "loading" ? "CAN 読み込み中…" : state === "failed" ? "CAN を読み込めませんでした" : "CAN なし";
+
 /**
  * パネルを `root` の中に組み立てる。
  *
@@ -130,6 +134,7 @@ export function createCockpitPanel(root, { onJump = async () => ({ ok: false }) 
     car.reset();
     elevation.setProfile(null, "読み込み中…");
     lastText.clear();
+    setCanState("done");
   }
 
   function update(sample, tSec) {
@@ -177,14 +182,20 @@ export function createCockpitPanel(root, { onJump = async () => ({ ok: false }) 
     elevation.update(tSec);
   }
 
-  /** 高低差の図を差し替える。null なら「標高のデータなし」。 */
-  function setElevation(profile, tSec) {
-    elevation.setProfile(profile, "標高のデータなし");
+  /** CAN の読み込みの状態を伝える。"loading" / "failed" / "done"。値が無い間の案内の文字が変わる。 */
+  function setCanState(state) {
+    setText(el.nocan, canNoticeText(state));
+    el.nocan.classList.toggle("cp-loading", state === "loading");
+  }
+
+  /** 高低差の図を差し替える。null なら「標高のデータなし」。`onSeek(秒)` は図を押したときに呼ぶ。 */
+  function setElevation(profile, tSec, onSeek = null) {
+    elevation.setProfile(profile, "標高のデータなし", onSeek);
     elevation.update(tSec);
   }
 
   resize();
   // セッションを開く前でも「CAN なし」の見た目で出しておく(空の箱にしない)。
   update(null, 0);
-  return { update, resize, reset, setElevation };
+  return { update, resize, reset, setCanState, setElevation };
 }

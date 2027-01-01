@@ -46,7 +46,11 @@ test("長さが分からない記録は、無いと決めつけない", () => {
   assert.ok(findSessionAt([s("t33_20261229_091110", 1)], new Map(), at("2026-12-29", "09:20:00")));
 });
 test("案内には直前と直後の記録の開始時刻を出す", () => {
-  assert.deepEqual(nearbyTimes(DAY, at("2026-12-29", "10:15:00")), ["09:11:10", "10:20:06"]);
-  assert.deepEqual(nearbyTimes(DAY, at("2026-12-29", "06:00:00")), ["07:42:20"]);
+  assert.deepEqual(nearbyTimes(DAY, at("2026-12-29", "10:15:00")).map(timeTextOf), ["09:11:10", "10:20:06"]);
+  assert.deepEqual(nearbyTimes(DAY, at("2026-12-29", "06:00:00")).map(timeTextOf), ["07:42:20"]);
   assert.deepEqual(nearbyTimes([], at("2026-12-29", "06:00:00")), []);
+});
+test("映像の無い記録は、移動先の候補に出さない", () => {
+  const day = [...DAY, s("t33_20261229_101200", 0)];
+  assert.deepEqual(nearbyTimes(day, at("2026-12-29", "10:15:00")).map(timeTextOf), ["09:11:10", "10:20:06"]);
 });

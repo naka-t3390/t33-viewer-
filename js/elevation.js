@@ -91,6 +91,17 @@ export function buildElevationProfile(signals, track) {
   return { source, points, minM, maxM, totalKm: points.at(-1).km };
 }
 
+/** 走行距離 `km` の地点を通った時刻(秒)。そこで止まっていたなら、着いた時刻。 */
+export function timeAtKm(profile, km) {
+  const pts = profile.points;
+  const i = pts.findIndex((p) => p.km >= km);
+  if (i < 0) return pts.at(-1).t;
+  if (i === 0) return pts[0].t;
+  const a = pts[i - 1];
+  const b = pts[i];
+  return a.t + (b.t - a.t) * ((km - a.km) / (b.km - a.km));
+}
+
 /** 再生位置 `t`(秒)での距離と標高。近くに標高が無ければ verified=false。 */
 export function elevationAt(profile, t) {
   const pts = profile.points;

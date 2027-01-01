@@ -1,6 +1,6 @@
 // 高低差の図。車の絵の下に置く。横が走行距離、縦が標高。
 // 通り過ぎた所を青、これからの所を灰色にし、今の位置に赤い線を引く。
-import { elevationAt } from "./elevation.js";
+import { elevationAt, timeAtKm } from "./elevation.js";
 
 const W = 400;
 const H = 100;
@@ -33,11 +33,25 @@ export function createElevationChart(root) {
   const el = {};
   for (const node of root.querySelectorAll("[data-el]")) el[node.dataset.el] = node;
   let profile = null;
+  let onSeek = null;
 
-  /** 図を差し替える。null なら `note`(読み込み中・データなし)だけを出す。 */
-  function setProfile(next, note = "") {
+  // 押した地点を通った時刻の映像へ移る。
+  const svg = root.querySelector("svg");
+  svg.addEventListener("click", (e) => {
+    if (!profile || !onSeek) return;
+    const box = svg.getBoundingClientRect();
+    onSeek(timeAtKm(profile, ((e.clientX - box.left) / box.width) * profile.totalKm));
+  });
+
+  /**
+   * 図を差し替える。null なら `note`(読み込み中・データなし)だけを出す。
+   * `seek(秒)` を渡すと図を押せるようになる(映像の無い記録では渡さない)。
+   */
+  function setProfile(next, note = "", seek = null) {
+    onSeek = seek;
     profile = next && next.totalKm > 0 ? next : null;
     root.classList.toggle("cp-elev-empty", !profile);
+    root.classList.toggle("cp-elev-seek", Boolean(profile && seek));
     el.source.textContent = profile && profile.source === "gps" ? "GPS" : "";
     el.source.title = "CAN の標高が無い記録です。GPS の高さは約 40m 高めに出ます";
     el.now.textContent = "---";
